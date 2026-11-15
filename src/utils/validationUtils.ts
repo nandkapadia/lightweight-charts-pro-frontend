@@ -411,8 +411,15 @@ export function validateMarker(
     }
   }
 
-  // Validate position
-  const validPositions = ["aboveBar", "belowBar", "inBar"];
+  // Validate position. Price-relative positions are valid for price markers.
+  const validPositions = [
+    "aboveBar",
+    "belowBar",
+    "inBar",
+    "atPriceTop",
+    "atPriceBottom",
+    "atPriceMiddle",
+  ];
   if (marker.position && !validPositions.includes(marker.position)) {
     errors.push(
       createValidationError(

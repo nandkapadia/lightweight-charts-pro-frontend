@@ -472,7 +472,13 @@ export interface AnnotationText {
  */
 export interface MarkerData {
   time: Time;
-  position: "aboveBar" | "belowBar" | "inBar";
+  position:
+    | "aboveBar"
+    | "belowBar"
+    | "inBar"
+    | "atPriceTop"
+    | "atPriceBottom"
+    | "atPriceMiddle";
   color?: string;
   shape?: "circle" | "square" | "arrowUp" | "arrowDown";
   text?: string;

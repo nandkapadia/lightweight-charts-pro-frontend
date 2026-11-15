@@ -311,6 +311,19 @@ describe("validationUtils", () => {
       expect(result.errors![0].code).toBe("INVALID_POSITION");
     });
 
+    it("should accept price-relative marker positions", () => {
+      for (const position of [
+        "atPriceTop",
+        "atPriceBottom",
+        "atPriceMiddle",
+      ] as const) {
+        const result = validateMarker({ ...validMarker, position });
+
+        expect(result.valid).toBe(true);
+        expect(result.errors).toBeUndefined();
+      }
+    });
+
     it("should warn about unknown shape", () => {
       const markerWithUnknownShape = { ...validMarker, shape: "unknown" };
       const result = validateMarker(markerWithUnknownShape as any);
