@@ -554,7 +554,7 @@ describe("Trade Visualization Service", () => {
         expect(result.rectangles[0].borderWidth).toBe(5);
       });
 
-      it("should normalize rectangle coordinates (min/max)", () => {
+      it("should keep entry and exit prices instead of swapping to min/max", () => {
         const trades: TradeConfig[] = [
           {
             entryTime: 1672531200, // Earlier time (entry must be before exit)
@@ -564,6 +564,7 @@ describe("Trade Visualization Service", () => {
             quantity: 10,
             tradeType: "long",
             isProfitable: false, // Lost money on long
+            pnl: 0,
             id: "trade-1",
           },
         ];
@@ -572,11 +573,13 @@ describe("Trade Visualization Service", () => {
         const result = createTradeVisualElements(trades, options);
 
         const rect = result.rectangles[0];
-        // Coordinates should be normalized (min to max)
-        expect(rect.time1).toBe(1672531200); // Min time (entry)
-        expect(rect.time2).toBe(1672617600); // Max time (exit)
-        expect(rect.price1).toBe(100); // Min price (exit price is lower)
-        expect(rect.price2).toBe(110); // Max price (entry price is higher)
+        expect(rect.time1).toBe(1672531200);
+        expect(rect.time2).toBe(1672617600);
+        expect(rect.price1).toBe(110);
+        expect(rect.price2).toBe(100);
+        expect(rect.entryPrice).toBe(110);
+        expect(rect.exitPrice).toBe(100);
+        expect(rect.pnl).toBe(0);
       });
 
       it("should skip trades with non-positive prices", () => {

@@ -41,6 +41,7 @@ import {
   createTradeRectanglePrimitives,
 } from "../../primitives/TradeRectanglePrimitive";
 import { TooltipManager } from "../../plugins/chart/TooltipManager";
+import { TradeTemplateProcessor } from "../../services/TradeTemplateProcessor";
 
 describe("TradeRectanglePrimitive - Construction", () => {
   it("should create primitive with required data", () => {
@@ -896,6 +897,130 @@ describe("TradeRectangleView - Coordinate Conversion", () => {
     });
 
     expect(() => primitive.updateAllViews()).not.toThrow();
+  });
+
+  it("starts with null coordinates and clears them when off screen", () => {
+    const view = primitive.paneViews()[0] as unknown as {
+      _x1: number | null;
+      _y1: number | null;
+      _x2: number | null;
+      _y2: number | null;
+    };
+    expect(view._x1).toBeNull();
+    expect(view._y1).toBeNull();
+    expect(view._x2).toBeNull();
+    expect(view._y2).toBeNull();
+
+    primitive.attached({
+      chart: mockChart,
+      series: mockSeries,
+      requestUpdate: vi.fn(),
+    });
+    primitive.updateAllViews();
+
+    expect(view._x1).toBe(50);
+    expect(view._y1).toBe(200);
+    expect(view._x2).toBe(150);
+    expect(view._y2).toBe(150);
+
+    mockTimeScale.timeToCoordinate.mockReturnValue(null);
+    primitive.updateAllViews();
+
+    expect(view._x1).toBeNull();
+    expect(view._y1).toBeNull();
+    expect(view._x2).toBeNull();
+    expect(view._y2).toBeNull();
+  });
+
+  it("uses real entry and exit prices and keeps a zero P&L", () => {
+    const requestSpy = vi
+      .spyOn(TooltipManager.getInstance(), "requestTooltip")
+      .mockImplementation(() => {});
+    const shortTrade = new TradeRectanglePrimitive({
+      time1: 1000 as any,
+      time2: 2000 as any,
+      price1: 100,
+      price2: 110,
+      entryPrice: 110,
+      exitPrice: 100,
+      tradeType: "short",
+      pnl: 0,
+      pnlPercentage: 0,
+      fillColor: "rgba(0, 150, 136, 0.2)",
+      borderColor: "rgb(0, 150, 136)",
+      borderWidth: 1,
+      opacity: 0.2,
+      isProfitable: true,
+    });
+
+    shortTrade.showTooltip({ x: 10, y: 10 });
+
+    const zeroPnl = requestSpy.mock.calls[0][0].content as string;
+    expect(zeroPnl).toContain("Entry: $110.00");
+    expect(zeroPnl).toContain("Exit: $100.00");
+    expect(zeroPnl).toContain("P&L: $+0.00");
+
+    const calculated = new TradeRectanglePrimitive({
+      time1: 1000 as any,
+      time2: 2000 as any,
+      price1: 90,
+      price2: 110,
+      entryPrice: 110,
+      exitPrice: 90,
+      tradeType: "short",
+      fillColor: "rgba(0, 150, 136, 0.2)",
+      borderColor: "rgb(0, 150, 136)",
+      borderWidth: 1,
+      opacity: 0.2,
+    });
+    calculated.showTooltip({ x: 10, y: 10 });
+    const shortPnl = requestSpy.mock.calls[1][0].content as string;
+    expect(shortPnl).toContain("Entry: $110.00");
+    expect(shortPnl).toContain("Exit: $90.00");
+    expect(shortPnl).toContain("P&L: $+20.00");
+
+    const longTrade = new TradeRectanglePrimitive({
+      time1: 1000 as any,
+      time2: 2000 as any,
+      price1: 90,
+      price2: 110,
+      entryPrice: 100,
+      exitPrice: 90,
+      tradeType: "long",
+      fillColor: "rgba(0, 150, 136, 0.2)",
+      borderColor: "rgb(0, 150, 136)",
+      borderWidth: 1,
+      opacity: 0.2,
+    });
+    longTrade.showTooltip({ x: 10, y: 10 });
+    const longPnl = requestSpy.mock.calls[2][0].content as string;
+    expect(longPnl).toContain("Entry: $100.00");
+    expect(longPnl).toContain("Exit: $90.00");
+    expect(longPnl).toContain("P&L: $-10.00");
+
+    requestSpy.mockRestore();
+  });
+
+  it("fills default tooltip placeholders without javascript ternaries", () => {
+    const template = TradeTemplateProcessor.getDefaultTooltipTemplate();
+    expect(template).toContain("$$profit_color$$");
+    expect(template).toContain("$$notes_block$$");
+    expect(template).not.toContain("?");
+
+    const result = TradeTemplateProcessor.processTemplate(template, {
+      tradeType: "long",
+      entryPrice: 100,
+      exitPrice: 110,
+      pnl: 0,
+      pnlPercentage: 0,
+      isProfitable: true,
+      notes: "scaled out",
+    });
+
+    expect(result.content).toContain("#4CAF50");
+    expect(result.content).toContain("scaled out");
+    expect(result.content).toContain("+0.00");
+    expect(result.content).not.toContain("$$");
   });
 
   it("should handle NaN coordinates gracefully", () => {

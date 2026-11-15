@@ -83,6 +83,11 @@ interface TradeRectangleData {
   notes?: string;
   tradeId?: string;
   isProfitable?: boolean;
+  entryPrice?: number;
+  exitPrice?: number;
+  pnl?: number;
+  pnlPercentage?: number;
+  tradeType?: string;
   // Allow any additional custom data for template access
   [key: string]: any;
 }
@@ -150,13 +155,13 @@ export interface TradeRectangleTooltipOptions {
  */
 class TradeRectangleRenderer implements IPrimitivePaneRenderer {
   /** X coordinate of first corner (entry or exit) */
-  private _x1: Coordinate;
+  private _x1: Coordinate | null;
   /** Y coordinate of first corner (entry or exit) */
-  private _y1: Coordinate;
+  private _y1: Coordinate | null;
   /** X coordinate of second corner (entry or exit) */
-  private _x2: Coordinate;
+  private _x2: Coordinate | null;
   /** Y coordinate of second corner (entry or exit) */
-  private _y2: Coordinate;
+  private _y2: Coordinate | null;
   /** Rectangle fill color (hex or rgba) */
   private _fillColor: string;
   /** Rectangle border color (hex or rgba) */
@@ -179,10 +184,10 @@ class TradeRectangleRenderer implements IPrimitivePaneRenderer {
    * @param {number} opacity - Fill opacity from 0.0 (transparent) to 1.0 (opaque)
    */
   constructor(
-    x1: Coordinate,
-    y1: Coordinate,
-    x2: Coordinate,
-    y2: Coordinate,
+    x1: Coordinate | null,
+    y1: Coordinate | null,
+    x2: Coordinate | null,
+    y2: Coordinate | null,
     fillColor: string,
     borderColor: string,
     borderWidth: number,
@@ -233,15 +238,19 @@ class TradeRectangleRenderer implements IPrimitivePaneRenderer {
   drawBackground(target: any) {
     // Step 1: Early return if coordinates are invalid
     // Coordinates can be null if conversion failed or undefined if not yet calculated
+    const x1Coord = this._x1;
+    const y1Coord = this._y1;
+    const x2Coord = this._x2;
+    const y2Coord = this._y2;
     if (
-      this._x1 === null ||
-      this._y1 === null ||
-      this._x2 === null ||
-      this._y2 === null ||
-      this._x1 === undefined ||
-      this._y1 === undefined ||
-      this._x2 === undefined ||
-      this._y2 === undefined
+      x1Coord === null ||
+      y1Coord === null ||
+      x2Coord === null ||
+      y2Coord === null ||
+      x1Coord === undefined ||
+      y1Coord === undefined ||
+      x2Coord === undefined ||
+      y2Coord === undefined
     ) {
       return;
     }
@@ -254,10 +263,10 @@ class TradeRectangleRenderer implements IPrimitivePaneRenderer {
 
       // Step 3: Convert logical coordinates to bitmap coordinates
       // Multiply by pixel ratio to handle high-DPI displays correctly
-      const x1 = this._x1 * scope.horizontalPixelRatio;
-      const y1 = this._y1 * scope.verticalPixelRatio;
-      const x2 = this._x2 * scope.horizontalPixelRatio;
-      const y2 = this._y2 * scope.verticalPixelRatio;
+      const x1 = x1Coord * scope.horizontalPixelRatio;
+      const y1 = y1Coord * scope.verticalPixelRatio;
+      const x2 = x2Coord * scope.horizontalPixelRatio;
+      const y2 = y2Coord * scope.verticalPixelRatio;
 
       // Step 4: Calculate rectangle bounds
       // Use Math.min/max to handle any corner being top-left or bottom-right
@@ -324,13 +333,13 @@ class TradeRectangleView implements IPrimitivePaneView {
   /** Reference to parent primitive for accessing chart and data */
   private _source: TradeRectanglePrimitive;
   /** Cached X coordinate of first corner (screen pixels) */
-  private _x1: Coordinate = 0 as Coordinate;
+  private _x1: Coordinate | null = null;
   /** Cached Y coordinate of first corner (screen pixels) */
-  private _y1: Coordinate = 0 as Coordinate;
+  private _y1: Coordinate | null = null;
   /** Cached X coordinate of second corner (screen pixels) */
-  private _x2: Coordinate = 0 as Coordinate;
+  private _x2: Coordinate | null = null;
   /** Cached Y coordinate of second corner (screen pixels) */
-  private _y2: Coordinate = 0 as Coordinate;
+  private _y2: Coordinate | null = null;
 
   /**
    * Creates a new TradeRectangleView
@@ -356,60 +365,69 @@ class TradeRectangleView implements IPrimitivePaneView {
    * 5. Cache coordinates for renderer
    *
    * @remarks
-   * - Returns silently if conversion fails (coordinates will be null)
+   * - Clears cached coordinates before converting so an off-screen rectangle
+   *   cannot keep its previous position
+   * - Returns after that reset when conversion fails
    * - Validates coordinates are finite numbers
    * - Uses direct coordinate conversion (not ChartCoordinateService)
    */
   update() {
-    // Step 1: Get required data and API references from parent primitive
+    this.resetCoordinates();
+    this.updateCoordinates();
+  }
+
+  /**
+   * Convert trade times and prices into screen coordinates.
+   *
+   * Cached coordinates are cleared before any early return. A rectangle that
+   * scrolls off screen therefore stops drawing instead of sticking in place.
+   */
+  updateCoordinates() {
+    this.resetCoordinates();
+
     const data = this._source.data();
     const chart = this._source.chart();
     const series = this._source.series();
 
-    // Step 2: Validate all required objects are available
-    // Return early if chart isn't ready or data is missing
     if (!chart || !series || !data) {
       return;
     }
 
     try {
-      // Step 3: Get time scale for X coordinate conversion
-      // Time scale converts timestamps to horizontal pixel positions
       const timeScale = chart.timeScale();
-
-      // Step 4: Convert trade times to X coordinates (horizontal position)
-      // timeToCoordinate returns null if time is outside visible range
       const x1 = timeScale.timeToCoordinate(data.time1);
       const x2 = timeScale.timeToCoordinate(data.time2);
-
-      // Step 5: Convert trade prices to Y coordinates (vertical position)
-      // priceToCoordinate returns null if price is outside visible range
       const y1 = series.priceToCoordinate(data.price1);
       const y2 = series.priceToCoordinate(data.price2);
 
-      // Step 6: Validate coordinate conversion succeeded
-      // Conversion can fail if times/prices are outside the visible chart range
-      if (x1 === null || x2 === null || y1 === null || y2 === null) {
+      if (
+        x1 === null ||
+        x2 === null ||
+        y1 === null ||
+        y2 === null ||
+        !isFinite(x1) ||
+        !isFinite(x2) ||
+        !isFinite(y1) ||
+        !isFinite(y2)
+      ) {
         return;
       }
 
-      // Step 7: Validate coordinates are finite numbers
-      // Prevents rendering with NaN or Infinity values
-      if (!isFinite(x1) || !isFinite(x2) || !isFinite(y1) || !isFinite(y2)) {
-        return;
-      }
-
-      // Step 8: Cache converted coordinates for renderer
-      // Direct assignment proven to work correctly for trade rectangles
       this._x1 = x1;
       this._y1 = y1;
       this._x2 = x2;
       this._y2 = y2;
     } catch {
-      // Silently handle conversion errors
-      // Prevents crashes from invalid data or chart state
       return;
     }
+  }
+
+  /** Drop cached screen coordinates so the rectangle is not drawn. */
+  private resetCoordinates() {
+    this._x1 = null;
+    this._y1 = null;
+    this._x2 = null;
+    this._y2 = null;
   }
 
   /**
@@ -567,47 +585,72 @@ export class TradeRectanglePrimitive
   }
 
   /**
-   * Create tooltip HTML content for this trade rectangle
+   * Entry, exit, and P&L used by tooltips.
    *
-   * Generates HTML content for the tooltip using either a custom template
-   * (if provided) or the default tooltip format. All data comes from the
-   * backend - no calculations are performed in the frontend.
-   *
-   * Template processing:
-   * 1. If custom template provided, use TradeTemplateProcessor
-   * 2. Otherwise, generate default HTML with trade details
-   * 3. Apply profitability colors (green for profit, red for loss)
-   *
-   * @private
-   * @returns {string} HTML string for tooltip content
-   *
-   * @remarks
-   * - Uses backend-provided isProfitable flag (no frontend calculations)
-   * - Supports template placeholders like $$entry_price$$, $$pnl$$, etc.
-   * - Spreads all trade data for maximum template flexibility
+   * Prices come from entryPrice/exitPrice when present. P&L uses the supplied
+   * value when it is present, including zero. Otherwise a short is
+   * entry minus exit and a long is exit minus entry.
    */
+  private tradeDisplayValues(): {
+    entryPrice: number;
+    exitPrice: number;
+    tradeType: "long" | "short";
+    pnl: number;
+    pnlPercentage: number;
+  } {
+    const entryPrice = Number(
+      this._data.entryPrice ?? this._data.entry_price ?? this._data.price1,
+    );
+    const exitPrice = Number(
+      this._data.exitPrice ?? this._data.exit_price ?? this._data.price2,
+    );
+    const rawType = String(
+      this._data.tradeType || this._data.trade_type || "long",
+    ).toLowerCase();
+    const tradeType = rawType === "short" ? "short" : "long";
+    const directionalPnl =
+      tradeType === "short" ? entryPrice - exitPrice : exitPrice - entryPrice;
+
+    const providedPnl = this._data.pnl;
+    const pnl =
+      providedPnl !== undefined && providedPnl !== null
+        ? Number(providedPnl)
+        : directionalPnl;
+
+    const providedPercentage =
+      this._data.pnlPercentage !== undefined &&
+      this._data.pnlPercentage !== null
+        ? this._data.pnlPercentage
+        : this._data.pnl_percentage;
+    const pnlPercentage =
+      providedPercentage !== undefined && providedPercentage !== null
+        ? Number(providedPercentage)
+        : entryPrice !== 0
+          ? (directionalPnl / entryPrice) * 100
+          : 0;
+
+    return { entryPrice, exitPrice, tradeType, pnl, pnlPercentage };
+  }
+
   private createTooltipContent(): string {
+    const display = this.tradeDisplayValues();
+
     // Case 1: Custom template provided - use template processor
     if (this._tooltipOptions.tooltipTemplate) {
-      // Prepare template data from trade rectangle
-      // All calculations should be done in backend; frontend just displays
       const templateData: TradeTemplateData = {
-        tradeType: this._data.tradeType || "long",
-        entryPrice: this._data.price1,
-        exitPrice: this._data.price2,
-        pnl: this._data.price2 - this._data.price1, // Simple price difference
-        pnlPercentage:
-          ((this._data.price2 - this._data.price1) / this._data.price1) * 100,
+        ...this._data,
+        tradeType: display.tradeType,
+        entryPrice: display.entryPrice,
+        exitPrice: display.exitPrice,
+        pnl: display.pnl,
+        pnlPercentage: display.pnlPercentage,
         quantity: this._data.quantity,
         notes: this._data.notes,
         tradeId: this._data.tradeId,
-        entryTime: this._data.time1,
-        exitTime: this._data.time2,
-        // Spread all additional data for flexible template access
-        ...this._data,
+        entryTime: this._data.entryTime ?? this._data.time1,
+        exitTime: this._data.exitTime ?? this._data.time2,
       };
 
-      // Process template with trade data
       const result = TradeTemplateProcessor.processTemplate(
         this._tooltipOptions.tooltipTemplate,
         templateData,
@@ -617,24 +660,15 @@ export class TradeRectanglePrimitive
     }
 
     // Case 2: No custom template - generate default tooltip
-
-    // Calculate display values
-    const priceDifference = this._data.price2 - this._data.price1;
-    const pnl = priceDifference;
-    const pnlPercent = ((pnl / this._data.price1) * 100).toFixed(2);
+    const { entryPrice, exitPrice, tradeType, pnl, pnlPercentage } = display;
+    const pnlPercent = pnlPercentage.toFixed(2);
 
     // Get profitability from backend data (required field)
     const isProfitable = this._data.isProfitable ?? false;
     const side = isProfitable ? "PROFIT" : "LOSS";
     const sideColor = isProfitable ? "#00ff88" : "#ff4444";
     const pnlColor = isProfitable ? "#00ff88" : "#ff4444";
-
-    // Get trade direction (supports multiple property names for backward compatibility)
-    const tradeDirection = (
-      this._data.tradeType ||
-      this._data.trade_type ||
-      "LONG"
-    ).toUpperCase();
+    const tradeDirection = tradeType.toUpperCase();
 
     return `
       <div style="font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;">
@@ -647,8 +681,8 @@ export class TradeRectanglePrimitive
           ${tradeDirection} - ${side}
         </div>
         <div style="font-size: 10px; line-height: 1.3;">
-          <div>Entry: $${this._data.price1.toFixed(2)}</div>
-          <div>Exit: $${this._data.price2.toFixed(2)}</div>
+          <div>Entry: $${entryPrice.toFixed(2)}</div>
+          <div>Exit: $${exitPrice.toFixed(2)}</div>
           <div style="color: ${pnlColor}; font-weight: bold;">
             P&L: $${pnl >= 0 ? "+" : ""}${pnl.toFixed(2)} (${pnlPercent}%)
           </div>

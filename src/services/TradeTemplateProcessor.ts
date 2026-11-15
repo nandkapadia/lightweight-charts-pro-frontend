@@ -95,7 +95,7 @@ export class TradeTemplateProcessor {
     // Step 2: Convert trade data to TemplateContext format
     // Handles flexible data structure with additional_data pattern
     const context: TemplateContext = {
-      customData: this.convertTradeDataToContext(data),
+      customData: this.prepareTemplateData(data),
     };
 
     // Step 3: Delegate to common template engine for processing
@@ -104,10 +104,13 @@ export class TradeTemplateProcessor {
   }
 
   /**
-   * Convert trade data to template context format
-   * Now supports flexible data structure with additional_data fields
+   * Prepare trade data for placeholder replacement.
+   *
+   * Computes values the template engine cannot evaluate, including
+   * $$profit_color$$ and $$notes_block$$. Callers can still override those
+   * placeholders by supplying them on the trade data.
    */
-  private static convertTradeDataToContext(
+  private static prepareTemplateData(
     data: TradeTemplateData | Record<string, any>,
   ): Record<string, unknown> {
     // Start with all data fields (supports additional_data pattern)
@@ -143,6 +146,19 @@ export class TradeTemplateProcessor {
     context.pnl_sign = pnl >= 0 ? "+" : "";
     context.price_difference = priceDifference;
     context.price_diff_sign = priceDifference >= 0 ? "+" : "";
+    context.profit_color =
+      flexData.profit_color ?? (isProfitable ? "#4CAF50" : "#F44336");
+
+    const notesText =
+      flexData.notes === undefined || flexData.notes === null
+        ? ""
+        : String(flexData.notes);
+    context.notes = notesText;
+    context.notes_block =
+      flexData.notes_block ??
+      (notesText
+        ? `<div style="margin-top: 2px; font-size: 9px; color: #888;">${notesText}</div>`
+        : "");
 
     // Add ID fields with fallbacks
     context.trade_id = flexData.tradeId ?? flexData.trade_id ?? flexData.id;
@@ -157,16 +173,16 @@ export class TradeTemplateProcessor {
   static getDefaultTooltipTemplate(): string {
     return `
       <div style="font-family: Arial, sans-serif; max-width: 180px; padding: 4px;">
-        <div style="font-weight: bold; font-size: 10px; margin-bottom: 3px; color: $$is_profitable$$ ? '#4CAF50' : '#F44336';">
+        <div style="font-weight: bold; font-size: 10px; margin-bottom: 3px; color: $$profit_color$$;">
           $$trade_type$$
         </div>
         <div style="font-size: 10px; line-height: 1.3;">
           <div>Entry: $$entry_price$$</div>
           <div>Exit: $$exit_price$$</div>
-          <div style="color: $$is_profitable$$ ? '#4CAF50' : '#F44336'; font-weight: bold;">
+          <div style="color: $$profit_color$$; font-weight: bold;">
             P&L: $$pnl$$ ($$pnl_percentage$$%)
           </div>
-          $$notes$$ ? '<div style="margin-top: 2px; font-size: 9px; color: #888;">$$notes$$</div>' : ''
+          $$notes_block$$
         </div>
       </div>
     `;
@@ -201,6 +217,8 @@ export class TradeTemplateProcessor {
       $$profit_loss_lower$$: "Profit/Loss status in lowercase (profit or loss)",
       $$price_difference$$: "Price difference with sign (+/-)",
       $$pnl_sign$$: "P&L sign only (+ or -)",
+      $$profit_color$$: "Green when profitable, red when not",
+      $$notes_block$$: "Notes HTML, or an empty string when there are no notes",
     };
   }
 }

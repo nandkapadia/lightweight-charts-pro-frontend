@@ -131,6 +131,12 @@ export interface TradeRectangleData {
   notes?: string;
   tradeId?: string;
   isProfitable?: boolean; // Add profitability flag
+  /** Real entry price. Not normalized with exit. */
+  entryPrice?: number;
+  /** Real exit price. Not normalized with entry. */
+  exitPrice?: number;
+  /** Backend P&L, including zero. Omitted when the trade has none. */
+  pnl?: number;
   // Allow any additional custom data for template access
   [key: string]: any;
 }
@@ -236,25 +242,27 @@ function createTradeRectangles(
 
     const opacity = options.rectangleFillOpacity || 0.25;
 
-    // Normalize coordinates: time1/price1 should be minimum, time2/price2 should be maximum
-    const minTime = Math.min(adjustedTime1, adjustedTime2);
-    const maxTime = Math.max(adjustedTime1, adjustedTime2);
-    const minPrice = Math.min(trade.entryPrice, exitPrice);
-    const maxPrice = Math.max(trade.entryPrice, exitPrice);
-
+    // Keep entry on time1/price1 and exit on time2/price2. The renderer takes
+    // min/max when drawing, so a losing trade must not swap entry with exit.
     const rectangle: TradeRectangleData = {
-      time1: minTime as UTCTimestamp, // Always the earlier time
-      price1: minPrice, // Always the lower price
-      time2: maxTime as UTCTimestamp, // Always the later time
-      price2: maxPrice, // Always the higher price
+      ...trade,
+      time1: adjustedTime1,
+      price1: trade.entryPrice,
+      time2: adjustedTime2,
+      price2: exitPrice,
+      entryPrice: trade.entryPrice,
+      exitPrice,
       fillColor: color,
       borderColor: color,
       borderWidth: options.rectangleBorderWidth || 3,
       borderStyle: "solid" as const,
       opacity: opacity,
-      // Pass all additional trade data for template access
-      ...trade, // Spread all trade properties for flexible template access
     };
+
+    // Preserve an explicit P&L, including 0. A missing P&L stays unset.
+    if (trade.pnl !== undefined && trade.pnl !== null) {
+      rectangle.pnl = trade.pnl;
+    }
 
     rectangles.push(rectangle);
   });
