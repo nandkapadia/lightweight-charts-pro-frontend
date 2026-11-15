@@ -528,20 +528,26 @@ export function createGradientFillPath(
   // Create linear gradient
   const firstPoint = validColoredPoints[0];
   const lastPoint = validColoredPoints[validColoredPoints.length - 1];
+  const firstX = firstPoint.x || 0;
+  const lastX = lastPoint.x || 0;
 
-  const gradient = ctx.createLinearGradient(
-    firstPoint.x || 0,
-    0,
-    lastPoint.x || 0,
-    0,
-  );
+  const gradient = ctx.createLinearGradient(firstX, 0, lastX, 0);
 
-  // Add color stops based on data points
-  for (let i = 0; i < validColoredPoints.length; i++) {
-    const point = validColoredPoints[i];
-    const position = i / (validColoredPoints.length - 1);
-    if (point.color) {
+  const span = validColoredPoints.length - 1;
+  if (span === 0 || firstX === lastX) {
+    const startColor = firstPoint.color || "rgba(0,0,0,0)";
+    const endColor = lastPoint.color || startColor;
+    gradient.addColorStop(0, startColor);
+    gradient.addColorStop(1, endColor);
+  } else {
+    let previousStop = -1;
+    for (let i = 0; i < validColoredPoints.length; i++) {
+      const point = validColoredPoints[i];
+      if (!point.color) continue;
+      const position = i / span;
+      if (!Number.isFinite(position) || position === previousStop) continue;
       gradient.addColorStop(position, point.color);
+      previousStop = position;
     }
   }
 
@@ -964,19 +970,22 @@ export function createHorizontalGradient(
     .filter((p) => p.x !== null && p.color)
     .sort((a, b) => (a.x as number) - (b.x as number));
 
-  if (validPoints.length === 0) {
-    // Fallback to simple gradient
-    gradient.addColorStop(0, "rgba(0,0,0,0)");
-    gradient.addColorStop(1, "rgba(0,0,0,0)");
+  if (validPoints.length === 0 || startX === endX) {
+    const startColor = validPoints[0]?.color || "rgba(0,0,0,0)";
+    const endColor = validPoints[validPoints.length - 1]?.color || startColor;
+    gradient.addColorStop(0, startColor);
+    gradient.addColorStop(1, endColor);
     return gradient;
   }
 
+  let previousStop = -1;
   for (const point of validPoints) {
     const position = ((point.x as number) - startX) / (endX - startX);
+    if (!Number.isFinite(position) || !point.color) continue;
     const clampedPosition = Math.max(0, Math.min(1, position));
-    if (point.color) {
-      gradient.addColorStop(clampedPosition, point.color);
-    }
+    if (clampedPosition === previousStop) continue;
+    gradient.addColorStop(clampedPosition, point.color);
+    previousStop = clampedPosition;
   }
 
   return gradient;
@@ -999,8 +1008,21 @@ export function createVerticalGradient(
 ): CanvasGradient {
   const gradient = ctx.createLinearGradient(0, startY, 0, endY);
 
+  if (startY === endY || stops.length === 0) {
+    const startColor = stops[0]?.color || "rgba(0,0,0,0)";
+    const endColor = stops[stops.length - 1]?.color || startColor;
+    gradient.addColorStop(0, startColor);
+    gradient.addColorStop(1, endColor);
+    return gradient;
+  }
+
+  let previousStop = -1;
   for (const stop of stops) {
-    gradient.addColorStop(stop.position, stop.color);
+    if (!Number.isFinite(stop.position)) continue;
+    const clampedPosition = Math.max(0, Math.min(1, stop.position));
+    if (clampedPosition === previousStop) continue;
+    gradient.addColorStop(clampedPosition, stop.color);
+    previousStop = clampedPosition;
   }
 
   return gradient;

@@ -650,11 +650,19 @@ describe("RangeSwitcherPrimitive - Data Timespan", () => {
     vi.clearAllMocks();
   });
 
-  it("should call fitContent to calculate data timespan", () => {
-    (primitive as any).getDataTimespan();
+  it("should read data timespan from series without calling fitContent", () => {
+    const series = {
+      data: () => [
+        { time: 1_000, value: 1 },
+        { time: 5_000, value: 2 },
+      ],
+    };
+    mockChart.panes = () => [{ getSeries: () => [series] }];
 
-    expect(mockChart.timeScale).toHaveBeenCalled();
-    expect(mockTimeScale.fitContent).toHaveBeenCalled();
+    const timespan = (primitive as any).getDataTimespan();
+
+    expect(mockTimeScale.fitContent).not.toHaveBeenCalled();
+    expect(timespan).toBe(4_000);
   });
 
   it("should cache data timespan and return cached value", () => {
@@ -911,7 +919,7 @@ describe("RangeSwitcherPrimitive - Public API", () => {
 
   describe("triggerRangeChange", () => {
     it("should programmatically trigger range change", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
@@ -1019,7 +1027,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
   // Bug fix tests for Part 2 code review fixes
   describe("Interval Leak Fix", () => {
     it("should stop interval after initial setup completes", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
@@ -1071,7 +1079,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
 
   describe("Date.now() Bug Fix - Last Bar Time", () => {
     it("should use last bar time instead of Date.now() for fallback", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
@@ -1085,10 +1093,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
         ],
       };
 
-      // Mock the chart's series map
-      const seriesMap = new Map();
-      seriesMap.set("series1", mockSeries);
-      (mockChart as any)._private__seriesMap = seriesMap;
+      mockChart.panes = () => [{ getSeries: () => [mockSeries] }];
 
       (primitive as any).chart = mockChart;
 
@@ -1100,14 +1105,14 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
     });
 
     it("should return null when no series data available", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
           setVisibleRange: vi.fn(),
         })),
       };
-      (mockChart as any)._private__seriesMap = new Map();
+      mockChart.panes = () => [{ getSeries: () => [] }];
 
       (primitive as any).chart = mockChart;
 
@@ -1117,7 +1122,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
     });
 
     it("should handle series without data() method gracefully", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
@@ -1126,9 +1131,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
       };
       const mockSeries = {}; // No data() method
 
-      const seriesMap = new Map();
-      seriesMap.set("series1", mockSeries);
-      (mockChart as any)._private__seriesMap = seriesMap;
+      mockChart.panes = () => [{ getSeries: () => [mockSeries] }];
 
       (primitive as any).chart = mockChart;
 
@@ -1138,7 +1141,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
     });
 
     it("should find latest time across multiple series", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
@@ -1158,10 +1161,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
         ],
       };
 
-      const seriesMap = new Map();
-      seriesMap.set("series1", mockSeries1);
-      seriesMap.set("series2", mockSeries2);
-      (mockChart as any)._private__seriesMap = seriesMap;
+      mockChart.panes = () => [{ getSeries: () => [mockSeries1, mockSeries2] }];
 
       (primitive as any).chart = mockChart;
 
@@ -1172,7 +1172,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
     });
 
     it("should normalize time values when getting last bar time", () => {
-      const mockChart = {
+      const mockChart: any = {
         timeScale: vi.fn(() => ({
           fitContent: vi.fn(),
           getVisibleRange: vi.fn(() => ({ from: 1000, to: 2000 })),
@@ -1186,9 +1186,7 @@ describe("RangeSwitcherPrimitive - Lifecycle and Cleanup", () => {
         ],
       };
 
-      const seriesMap = new Map();
-      seriesMap.set("series1", mockSeries);
-      (mockChart as any)._private__seriesMap = seriesMap;
+      mockChart.panes = () => [{ getSeries: () => [mockSeries] }];
 
       (primitive as any).chart = mockChart;
 

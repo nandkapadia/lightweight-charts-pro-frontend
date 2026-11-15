@@ -58,7 +58,10 @@ import {
   PrimitiveStylingUtils,
   BaseStyleConfig,
 } from "./PrimitiveStylingUtils";
-import { getLastTimestamp } from "../utils/timeNormalization";
+import {
+  getFirstTimestamp,
+  getLastTimestamp,
+} from "../utils/timeNormalization";
 
 /**
  * Predefined time range values for easy configuration
@@ -563,6 +566,30 @@ export class RangeSwitcherPrimitive extends BasePanePrimitive<RangeSwitcherPrimi
   }
 
   /**
+   * Series across every pane via the public panes() API.
+   */
+  private getAllSeries(): Array<{ data?: () => Array<{ time?: Time }> }> {
+    const chart = this.chart as {
+      panes?: () => Array<{
+        getSeries?: () => Array<{ data?: () => Array<{ time?: Time }> }>;
+      }>;
+    } | null;
+    if (!chart || typeof chart.panes !== "function") {
+      return [];
+    }
+
+    const series: Array<{ data?: () => Array<{ time?: Time }> }> = [];
+    for (const pane of chart.panes() ?? []) {
+      if (typeof pane?.getSeries !== "function") continue;
+      const paneSeries = pane.getSeries();
+      if (Array.isArray(paneSeries)) {
+        series.push(...paneSeries);
+      }
+    }
+    return series;
+  }
+
+  /**
    * Get the last bar time from all series in the chart
    * @returns Last bar timestamp in seconds, or null if no data
    */
@@ -570,15 +597,11 @@ export class RangeSwitcherPrimitive extends BasePanePrimitive<RangeSwitcherPrimi
     if (!this.chart) return null;
 
     try {
-      // Get all series from the chart
-      const seriesList = (this.chart as any)._private__seriesMap;
-      if (!seriesList) return null;
-
       let latestTime: number | null = null;
 
-      // Iterate through all series to find the latest time
-      for (const series of seriesList.values()) {
+      for (const series of this.getAllSeries()) {
         try {
+          if (typeof series.data !== "function") continue;
           const data = series.data();
           if (data && data.length > 0) {
             const lastPoint = data[data.length - 1];
@@ -616,30 +639,34 @@ export class RangeSwitcherPrimitive extends BasePanePrimitive<RangeSwitcherPrimi
     }
 
     try {
-      const timeScale = this.chart.timeScale();
+      let earliest: number | null = null;
+      let latest: number | null = null;
 
-      // Store current visible range to restore it later
-      const currentRange = timeScale.getVisibleRange();
-
-      // Use fitContent to get the full data range for button visibility decisions
-      // This ensures buttons are hidden based on total data availability, not current zoom level
-      timeScale.fitContent();
-      const fullRange = timeScale.getVisibleRange();
-
-      // Restore the original range immediately to avoid interfering with user view
-      if (currentRange) {
-        timeScale.setVisibleRange(currentRange);
+      for (const series of this.getAllSeries()) {
+        try {
+          if (typeof series.data !== "function") continue;
+          const data = series.data();
+          if (!data || data.length === 0) continue;
+          const times = data
+            .map((point) => point?.time)
+            .filter((time): time is Time => time !== undefined);
+          const first = getFirstTimestamp(times);
+          const last = getLastTimestamp(times);
+          if (first !== undefined && (earliest === null || first < earliest)) {
+            earliest = first;
+          }
+          if (last !== undefined && (latest === null || last > latest)) {
+            latest = last;
+          }
+        } catch {
+          continue;
+        }
       }
 
-      if (!fullRange || !fullRange.from || !fullRange.to) return null;
+      if (earliest === null || latest === null) return null;
 
-      // Calculate timespan in seconds
-      const timespanSeconds =
-        (fullRange.to as number) - (fullRange.from as number);
-
-      // Cache the result for performance
+      const timespanSeconds = latest - earliest;
       this.dataTimespan = timespanSeconds;
-
       return timespanSeconds;
     } catch {
       // Return null if we can't determine data timespan
@@ -813,7 +840,7 @@ export class RangeSwitcherPrimitive extends BasePanePrimitive<RangeSwitcherPrimi
     this.config.ranges.push(range);
     if (this.mounted) {
       this.invalidateDataTimespan(); // Clear cache when ranges change
-      this.renderContent(); // Full re-render needed for new buttons
+      this.rerenderRanges();
     }
   }
 
@@ -826,7 +853,7 @@ export class RangeSwitcherPrimitive extends BasePanePrimitive<RangeSwitcherPrimi
     this.config.ranges.splice(index, 1);
 
     if (this.mounted) {
-      this.renderContent();
+      this.rerenderRanges();
     }
   }
 
@@ -838,8 +865,17 @@ export class RangeSwitcherPrimitive extends BasePanePrimitive<RangeSwitcherPrimi
 
     if (this.mounted) {
       this.invalidateDataTimespan(); // Clear cache when ranges change
-      this.renderContent(); // Full re-render needed for new button set
+      this.rerenderRanges();
     }
+  }
+
+  /**
+   * Rebuild buttons. renderContent() no-ops once buttons exist, so range
+   * mutations must clear that cache first.
+   */
+  private rerenderRanges(): void {
+    this.buttonElements = [];
+    this.renderContent();
   }
 
   /**

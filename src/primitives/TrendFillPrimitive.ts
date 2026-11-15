@@ -1225,37 +1225,19 @@ export class TrendFillPrimitive extends BaseSeriesPrimitive<
     this._addPriceAxisView(new TrendFillPriceAxisView(this));
   }
 
-  // Required: Process raw data
-  protected _processData(_rawData: TrendFillPrimitiveData[]): TrendFillItem[] {
-    // This method will be called by the base class
-    // For now, return the existing trendFillItems
-    return this.trendFillItems;
-  }
-
-  // Optional: Custom z-order default
-  protected _getDefaultZOrder(): PrimitivePaneViewZOrder {
-    return "normal"; // Render in normal layer (in front of grid)
-  }
-
-  setData(data: TrendFillPrimitiveData[]): void {
-    // Store the raw data and process it
-    this._rawData = data;
-    this.processData();
-    this.updateAllViews();
-  }
-
-  private processData(): void {
-    this.trendFillItems = [];
-
-    if (!this._rawData || this._rawData.length === 0) {
-      return;
+  // Required: Process raw data into render items
+  protected _processData(rawData: TrendFillPrimitiveData[]): TrendFillItem[] {
+    if (!rawData || rawData.length === 0) {
+      return [];
     }
 
-    const sortedData = [...this._rawData].sort((a, b) => {
+    const sortedData = [...rawData].sort((a, b) => {
       const timeA = parseTime(a.time);
       const timeB = parseTime(b.time);
       return timeA - timeB;
     });
+
+    const items: TrendFillItem[] = [];
 
     for (const item of sortedData) {
       const time = parseTime(item.time);
@@ -1279,8 +1261,6 @@ export class TrendFillPrimitive extends BaseSeriesPrimitive<
       const fillColor = isUptrend
         ? this._options.uptrendFillColor
         : this._options.downtrendFillColor;
-
-      // Use appropriate flat line properties based on trend direction
       const lineColor = isUptrend
         ? this._options.uptrendLineColor
         : this._options.downtrendLineColor;
@@ -1291,7 +1271,7 @@ export class TrendFillPrimitive extends BaseSeriesPrimitive<
         ? this._options.uptrendLineStyle
         : this._options.downtrendLineStyle;
 
-      this.trendFillItems.push({
+      items.push({
         time,
         baseLine,
         trendLine,
@@ -1302,16 +1282,41 @@ export class TrendFillPrimitive extends BaseSeriesPrimitive<
         lineStyle,
       });
     }
+
+    return items;
+  }
+
+  protected _syncDataFromSeries(): void {
+    if (!this._series) {
+      this._rawData = [];
+    } else {
+      this._rawData = (this._series.data() as TrendFillPrimitiveData[]) ?? [];
+    }
+    super._syncDataFromSeries();
+    this.trendFillItems = this._data;
+  }
+
+  // Optional: Custom z-order default
+  protected _getDefaultZOrder(): PrimitivePaneViewZOrder {
+    return "normal"; // Render in normal layer (in front of grid)
+  }
+
+  setData(data: TrendFillPrimitiveData[]): void {
+    this._rawData = data;
+    this._data = this._processData(data);
+    this.trendFillItems = this._data;
+    this.updateAllViews();
   }
 
   applyOptions(options: Partial<TrendFillPrimitiveOptions>): void {
     this._options = { ...this._options, ...options };
-    this.processData();
+    this._data = this._processData(this._rawData);
+    this.trendFillItems = this._data;
     this.updateAllViews();
   }
 
   destroy(): void {
-    // Nothing to clean up - no series created
+    super.destroy();
   }
 
   // Getters
@@ -1329,17 +1334,6 @@ export class TrendFillPrimitive extends BaseSeriesPrimitive<
 
   getAttachedSeries(): ISeriesApi<SeriesType> | null {
     return this._series;
-  }
-
-  // Override updateAllViews to also update pane views
-  updateAllViews(): void {
-    super.updateAllViews();
-    // Also update the pane views directly for compatibility
-    this._paneViews.forEach((pv) => {
-      if ("update" in pv && typeof pv.update === "function") {
-        pv.update();
-      }
-    });
   }
 
   timeAxisViews(): ISeriesPrimitiveAxisView[] {

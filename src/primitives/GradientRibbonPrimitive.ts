@@ -349,15 +349,30 @@ class GradientRibbonPrimitiveRenderer implements IPrimitivePaneRenderer {
     // Create linear gradient
     const gradient = ctx.createLinearGradient(firstX, 0, lastX, 0);
 
-    // Add color stops
-    for (let i = 0; i < validCoords.length; i++) {
-      const coord = validCoords[i];
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      const position = (coord.x! - firstX) / (lastX - firstX);
-      const clampedPosition = Math.max(0, Math.min(1, position));
+    // A zero-width gradient makes (x - firstX) / (lastX - firstX) NaN,
+    // and addColorStop rejects non-finite offsets.
+    if (firstX === lastX) {
+      const startColor = validCoords[0].fillColor || options.gradientStartColor;
+      const endColor =
+        validCoords[validCoords.length - 1].fillColor ||
+        options.gradientEndColor ||
+        startColor;
+      gradient.addColorStop(0, startColor);
+      gradient.addColorStop(1, endColor);
+    } else {
+      let previousStop = -1;
+      for (let i = 0; i < validCoords.length; i++) {
+        const coord = validCoords[i];
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        const position = (coord.x! - firstX) / (lastX - firstX);
+        if (!Number.isFinite(position)) continue;
+        const clampedPosition = Math.max(0, Math.min(1, position));
+        if (clampedPosition === previousStop) continue;
 
-      const color = coord.fillColor || options.gradientStartColor;
-      gradient.addColorStop(clampedPosition, color);
+        const color = coord.fillColor || options.gradientStartColor;
+        gradient.addColorStop(clampedPosition, color);
+        previousStop = clampedPosition;
+      }
     }
 
     // Draw filled area

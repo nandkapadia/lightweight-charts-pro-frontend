@@ -499,7 +499,12 @@ export function logValidationResult(
   result: ValidationResult,
   _context: string = "",
 ): void {
-  if (process.env.NODE_ENV !== "development") return;
+  if (
+    typeof process === "undefined" ||
+    process.env.NODE_ENV !== "development"
+  ) {
+    return;
+  }
 
   if (!result.isValid) {
     logger.error(

@@ -231,6 +231,18 @@ export class ChartCoordinateService {
   /** Cache cleanup interval ID for proper cleanup */
   private cacheCleanupIntervalId: ReturnType<typeof setInterval> | null = null;
 
+  /** Separator that cannot appear inside chart or container ids */
+  private static readonly CACHE_KEY_SEPARATOR = "\u0000";
+
+  /** Resize observers and pane-poll intervals created per chart */
+  private layoutIntegrations = new Map<
+    IChartApi,
+    {
+      resizeObserver: ResizeObserver | null;
+      intervalId: ReturnType<typeof setInterval> | null;
+    }
+  >();
+
   /**
    * Get singleton instance (lazy initialization)
    *
@@ -1215,9 +1227,14 @@ export class ChartCoordinateService {
         break;
     }
 
-    // Convert bottom to top if needed
+    // Convert a CSS bottom offset into a top coordinate inside the pane.
+    // Assigning top = bottom places the legend at the top of the pane.
     if (bottom !== undefined && top === 0) {
-      top = bottom;
+      top =
+        paneCoords.contentArea.top +
+        paneCoords.contentArea.height -
+        legendDimensions.defaultHeight -
+        bottom;
       bottom = undefined;
     }
 
@@ -1529,14 +1546,17 @@ export class ChartCoordinateService {
   private generateCacheKey(chart: IChartApi, container: HTMLElement): string {
     const chartId = chart?.chartElement?.()?.id || "unknown";
     const containerId = container?.id || "unknown";
-    return `${chartId}-${containerId}`;
+    return `${chartId}${ChartCoordinateService.CACHE_KEY_SEPARATOR}${containerId}`;
   }
 
   /**
    * Notify update callbacks
    */
   private notifyUpdateCallbacks(cacheKey: string): void {
-    const chartId = cacheKey.split("-")[0];
+    const separator = ChartCoordinateService.CACHE_KEY_SEPARATOR;
+    const splitIndex = cacheKey.indexOf(separator);
+    const chartId =
+      splitIndex === -1 ? cacheKey : cacheKey.slice(0, splitIndex);
     const callbacks = this.updateCallbacks.get(chartId);
 
     if (callbacks) {
@@ -1580,6 +1600,8 @@ export class ChartCoordinateService {
    * Call this when destroying the service instance
    */
   destroy(): void {
+    this.clearAllLayoutIntegrations();
+
     // Clear the cache cleanup interval
     if (this.cacheCleanupIntervalId !== null) {
       clearInterval(this.cacheCleanupIntervalId);
@@ -2596,10 +2618,29 @@ export class ChartCoordinateService {
     };
   }
 
+  private clearLayoutIntegration(chart: IChartApi): void {
+    const integration = this.layoutIntegrations.get(chart);
+    if (!integration) return;
+    integration.resizeObserver?.disconnect();
+    if (integration.intervalId !== null) {
+      clearInterval(integration.intervalId);
+    }
+    this.layoutIntegrations.delete(chart);
+  }
+
+  private clearAllLayoutIntegrations(): void {
+    for (const chart of [...this.layoutIntegrations.keys()]) {
+      this.clearLayoutIntegration(chart);
+    }
+  }
+
   /**
-   * Setup automatic layout manager updates when chart dimensions change
+   * Setup automatic layout manager updates when chart dimensions change.
+   * Replaces any previous observer and interval for this chart.
    */
   setupLayoutManagerIntegration(chart: IChartApi, layoutManager: any): void {
+    this.clearLayoutIntegration(chart);
+
     const updateLayoutManager = () => {
       const layoutDimensions = this.getChartLayoutDimensionsForManager(chart);
       if (layoutDimensions) {
@@ -2627,12 +2668,15 @@ export class ChartCoordinateService {
     });
 
     // Watch for chart element resize and pane changes
+    let resizeObserver: ResizeObserver | null = null;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
     try {
       const chartElement = chart.chartElement();
       if (chartElement && typeof ResizeObserver !== "undefined") {
         let lastLayoutUpdate = 0;
         const layoutThrottleDelay = 16; // ~60fps max to prevent X-axis lag
-        const resizeObserver = new ResizeObserver(() => {
+        resizeObserver = new ResizeObserver(() => {
           // Throttle layout updates to prevent performance issues during pan/zoom
           const now = Date.now();
           if (now - lastLayoutUpdate >= layoutThrottleDelay) {
@@ -2694,21 +2738,13 @@ export class ChartCoordinateService {
       };
 
       // Check for pane changes every 250ms for responsive UI (reduced frequency to prevent X-axis lag)
-      const paneCheckInterval = setInterval(checkPaneChanges, 250);
-
-      // Clean up interval after a reasonable time
-      setTimeout(() => {
-        clearInterval(paneCheckInterval);
-      }, 300000); // 5 minutes
+      intervalId = setInterval(checkPaneChanges, 250);
     } catch {
       // Fallback to periodic checks if ResizeObserver not available
-      const intervalId = setInterval(updateLayoutManager, 1000);
-
-      // Clean up interval on chart destruction
-      setTimeout(() => {
-        clearInterval(intervalId);
-      }, 60000); // Clean up after 1 minute as fallback
+      intervalId = setInterval(updateLayoutManager, 1000);
     }
+
+    this.layoutIntegrations.set(chart, { resizeObserver, intervalId });
   }
 
   // ============================================================================

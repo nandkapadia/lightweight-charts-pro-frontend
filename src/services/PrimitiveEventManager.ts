@@ -216,13 +216,20 @@ export class PrimitiveEventManager {
   }
 
   /**
-   * Initialize with chart API
+   * Initialize with chart API.
+   * Idempotent for the same chart. Re-init on a different chart disconnects
+   * the previous Lightweight Charts listeners and resize observer first.
    */
   public initialize(chart: IChartApi): void {
     if (this._isDestroyed) {
       throw new Error("Cannot initialize destroyed PrimitiveEventManager");
     }
 
+    if (this.chart === chart) {
+      return;
+    }
+
+    this.teardownChartListeners();
     this.chart = chart;
     this.setupChartEventListeners();
   }
@@ -507,12 +514,10 @@ export class PrimitiveEventManager {
   }
 
   /**
-   * Destroy event manager
+   * Unsubscribe Lightweight Charts listeners and disconnect observers.
+   * Must run while `this.chart` still points at the chart that was subscribed.
    */
-  public destroy(): void {
-    if (this._isDestroyed) return;
-
-    // Clean up chart event listeners
+  private teardownChartListeners(): void {
     this.chartEventCleanup.forEach((cleanup) => {
       try {
         cleanup();
@@ -521,6 +526,15 @@ export class PrimitiveEventManager {
       }
     });
     this.chartEventCleanup = [];
+  }
+
+  /**
+   * Destroy event manager
+   */
+  public destroy(): void {
+    if (this._isDestroyed) return;
+
+    this.teardownChartListeners();
 
     // Clear all event listeners
     this.eventListeners.clear();

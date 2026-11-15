@@ -471,10 +471,11 @@ export const TREND_FILL_SERIES_DESCRIPTOR: UnifiedSeriesDescriptor<any> = {
     usePrimitive: true, // Enable primitive rendering (factory-specific option)
   } as any, // Factory accepts additional options beyond primitive options
 
-  create: (chart, data, options, _paneId = 0) => {
+  create: (chart, data, options, paneId = 0) => {
     return createTrendFillSeries(chart as IChartApi, {
       ...options,
       data: data as never,
+      paneId,
     });
   },
 };

@@ -75,6 +75,7 @@ export abstract class BaseSeriesPrimitive<
   protected _data: TData[] = [];
   protected _paneViews: IPrimitivePaneView[] = [];
   protected _priceAxisViews: ISeriesPrimitiveAxisView[] = [];
+  private _dataChangedHandler: (() => void) | null = null;
 
   constructor(chart: IChartApi, options: TOptions) {
     this._chart = chart;
@@ -111,7 +112,9 @@ export abstract class BaseSeriesPrimitive<
    * Standardized implementation - subclasses can override for custom behavior
    */
   attached(params: SeriesAttachedParameter<Time>): void {
+    this._unsubscribeSeriesData();
     this._series = params.series;
+    this._subscribeSeriesData();
     this._syncDataFromSeries();
   }
 
@@ -120,6 +123,7 @@ export abstract class BaseSeriesPrimitive<
    * Standardized implementation - subclasses can override for custom behavior
    */
   detached(): void {
+    this._unsubscribeSeriesData();
     this._series = null;
     this._data = [];
   }
@@ -209,6 +213,7 @@ export abstract class BaseSeriesPrimitive<
    * Standardized implementation - subclasses can override for custom cleanup
    */
   destroy(): void {
+    this._unsubscribeSeriesData();
     this._series = null;
     this._data = [];
     this._paneViews = [];
@@ -232,6 +237,50 @@ export abstract class BaseSeriesPrimitive<
 
     // Process data using subclass implementation
     this._data = this._processData(seriesData);
+  }
+
+  /**
+   * Subscribe to series setData/update so processed data stays current.
+   * subscribeDataChanged is optional on older series mocks.
+   */
+  private _subscribeSeriesData(): void {
+    const series = this._series as
+      | (ISeriesApi<any> & {
+          subscribeDataChanged?: (handler: () => void) => void;
+        })
+      | null;
+    if (!series || typeof series.subscribeDataChanged !== "function") {
+      return;
+    }
+
+    this._dataChangedHandler = () => {
+      this._syncDataFromSeries();
+      this.updateAllViews();
+    };
+    series.subscribeDataChanged(this._dataChangedHandler);
+  }
+
+  /**
+   * Unsubscribe the data-changed handler while the series reference is valid.
+   */
+  private _unsubscribeSeriesData(): void {
+    const series = this._series as
+      | (ISeriesApi<any> & {
+          unsubscribeDataChanged?: (handler: () => void) => void;
+        })
+      | null;
+    if (
+      series &&
+      this._dataChangedHandler &&
+      typeof series.unsubscribeDataChanged === "function"
+    ) {
+      try {
+        series.unsubscribeDataChanged(this._dataChangedHandler);
+      } catch {
+        // Series may already be removed
+      }
+    }
+    this._dataChangedHandler = null;
   }
 
   /**

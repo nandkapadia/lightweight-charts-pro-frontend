@@ -130,8 +130,8 @@ export interface TrendFillSeriesOptions extends CustomSeriesOptions {
  */
 interface TrendFillBarItem {
   x: number;
-  baseLineY: number;
-  trendLineY: number;
+  baseLineY: number | null;
+  trendLineY: number | null;
   trendDirection: number;
   fillColor: string;
   lineColor: string;
@@ -207,20 +207,21 @@ class TrendFillSeriesRenderer<
 
     const options = this._options;
     const visibleRange = this._data.visibleRange;
+    const hRatio = renderingScope.horizontalPixelRatio;
+    const vRatio = renderingScope.verticalPixelRatio;
 
-    // Transform all bars to bitmap coordinates once (performance optimization)
+    // Transform all bars to bitmap coordinates once (performance optimization).
+    // Null price coordinates stay null so fills and lines skip them.
     const bars: TrendFillBarItem[] = this._data.bars.map((bar) => {
       const { baseLine, trendLine, trendDirection } = bar.originalData;
       const isUptrend = trendDirection > 0;
+      const baseCoord = priceToCoordinate(baseLine);
+      const trendCoord = priceToCoordinate(trendLine);
 
       return {
-        x: bar.x * renderingScope.horizontalPixelRatio,
-        baseLineY:
-          (priceToCoordinate(baseLine) ?? 0) *
-          renderingScope.verticalPixelRatio,
-        trendLineY:
-          (priceToCoordinate(trendLine) ?? 0) *
-          renderingScope.verticalPixelRatio,
+        x: bar.x * hRatio,
+        baseLineY: baseCoord == null ? null : baseCoord * vRatio,
+        trendLineY: trendCoord == null ? null : trendCoord * vRatio,
         trendDirection,
         fillColor: isUptrend
           ? options.uptrendFillColor
@@ -228,9 +229,9 @@ class TrendFillSeriesRenderer<
         lineColor: isUptrend
           ? options.uptrendLineColor
           : options.downtrendLineColor,
-        lineWidth: isUptrend
-          ? options.uptrendLineWidth
-          : options.downtrendLineWidth,
+        lineWidth:
+          (isUptrend ? options.uptrendLineWidth : options.downtrendLineWidth) *
+          hRatio,
         lineStyle: isUptrend
           ? options.uptrendLineStyle
           : options.downtrendLineStyle,
@@ -245,7 +246,7 @@ class TrendFillSeriesRenderer<
     }
 
     if (options.baseLineVisible) {
-      this._drawBaseLine(ctx, bars, visibleRange);
+      this._drawBaseLine(ctx, bars, visibleRange, hRatio);
     }
 
     if (options.uptrendLineVisible || options.downtrendLineVisible) {
@@ -275,15 +276,15 @@ class TrendFillSeriesRenderer<
 
       // Draw trend line path (left to right)
       const firstBar = currentGroup[0];
-      ctx.moveTo(firstBar.x, firstBar.trendLineY);
+      ctx.moveTo(firstBar.x, firstBar.trendLineY as number);
 
       for (let i = 1; i < currentGroup.length; i++) {
-        ctx.lineTo(currentGroup[i].x, currentGroup[i].trendLineY);
+        ctx.lineTo(currentGroup[i].x, currentGroup[i].trendLineY as number);
       }
 
       // Draw base line path (right to left, reverse)
       for (let i = currentGroup.length - 1; i >= 0; i--) {
-        ctx.lineTo(currentGroup[i].x, currentGroup[i].baseLineY);
+        ctx.lineTo(currentGroup[i].x, currentGroup[i].baseLineY as number);
       }
 
       ctx.closePath();
@@ -294,8 +295,12 @@ class TrendFillSeriesRenderer<
     for (let i = visibleRange.from; i < visibleRange.to; i++) {
       const bar = bars[i];
 
-      // Skip neutral bars
-      if (bar.trendDirection === 0) {
+      // Skip neutral bars and bars with no price coordinate (would spike to y=0)
+      if (
+        bar.trendDirection === 0 ||
+        bar.baseLineY == null ||
+        bar.trendLineY == null
+      ) {
         flushGroup();
         currentGroup = [];
         currentColor = null;
@@ -343,6 +348,32 @@ class TrendFillSeriesRenderer<
       const bar = bars[i];
       const x = bar.x;
       const y = bar.trendLineY;
+      const directionVisible =
+        bar.trendDirection > 0
+          ? this._options.uptrendLineVisible
+          : bar.trendDirection < 0
+            ? this._options.downtrendLineVisible
+            : false;
+
+      // Hidden direction or missing coordinate breaks the path
+      if (!directionVisible || y == null) {
+        if (
+          currentPath &&
+          currentColor &&
+          currentWidth &&
+          currentStyle !== null
+        ) {
+          ctx.strokeStyle = currentColor;
+          ctx.lineWidth = currentWidth;
+          this._applyLineStyle(ctx, currentStyle);
+          ctx.stroke(currentPath);
+        }
+        currentColor = null;
+        currentWidth = null;
+        currentStyle = null;
+        currentPath = null;
+        continue;
+      }
 
       // When line properties change, stroke previous path and start new one
       if (
@@ -387,20 +418,32 @@ class TrendFillSeriesRenderer<
     ctx: CanvasRenderingContext2D,
     bars: TrendFillBarItem[],
     visibleRange: { from: number; to: number },
+    horizontalPixelRatio: number,
   ): void {
     if (!this._options) return;
 
     const baseLine = new Path2D();
-    const firstBar = bars[visibleRange.from];
-    baseLine.moveTo(firstBar.x, firstBar.baseLineY);
+    let started = false;
 
-    for (let i = visibleRange.from + 1; i < visibleRange.to; i++) {
-      baseLine.lineTo(bars[i].x, bars[i].baseLineY);
+    for (let i = visibleRange.from; i < visibleRange.to; i++) {
+      const y = bars[i].baseLineY;
+      if (y == null) {
+        started = false;
+        continue;
+      }
+      if (!started) {
+        baseLine.moveTo(bars[i].x, y);
+        started = true;
+      } else {
+        baseLine.lineTo(bars[i].x, y);
+      }
     }
+
+    if (!started) return;
 
     ctx.lineJoin = "round";
     ctx.strokeStyle = this._options.baseLineColor;
-    ctx.lineWidth = this._options.baseLineWidth;
+    ctx.lineWidth = this._options.baseLineWidth * horizontalPixelRatio;
     this._applyLineStyle(ctx, this._options.baseLineStyle);
     ctx.stroke(baseLine);
   }
@@ -630,6 +673,7 @@ export function createTrendFillSeries(
     baseLineStyle?: LineStyle;
     baseLineVisible?: boolean;
     priceScaleId?: string;
+    paneId?: number;
     lastValueVisible?: boolean;
     priceLineVisible?: boolean;
     visible?: boolean;
@@ -642,31 +686,38 @@ export function createTrendFillSeries(
     data?: any[];
   } = {},
 ): any {
+  const paneId = options.paneId ?? 0;
+
   // Create the ICustomSeries
-  const series = chart.addCustomSeries(new TrendFillSeries(), {
-    _seriesType: "TrendFill", // Internal property for series type identification
-    uptrendFillColor: options.uptrendFillColor ?? "rgba(76, 175, 80, 0.3)",
-    downtrendFillColor: options.downtrendFillColor ?? "rgba(244, 67, 54, 0.3)",
-    fillVisible: options.fillVisible !== false,
-    uptrendLineColor: options.uptrendLineColor ?? "#4CAF50",
-    uptrendLineWidth: options.uptrendLineWidth ?? 2,
-    uptrendLineStyle: options.uptrendLineStyle ?? LineStyle.Solid,
-    uptrendLineVisible: options.uptrendLineVisible !== false,
-    downtrendLineColor: options.downtrendLineColor ?? "#F44336",
-    downtrendLineWidth: options.downtrendLineWidth ?? 2,
-    downtrendLineStyle: options.downtrendLineStyle ?? LineStyle.Solid,
-    downtrendLineVisible: options.downtrendLineVisible !== false,
-    baseLineColor: options.baseLineColor ?? "#666666",
-    baseLineWidth: options.baseLineWidth ?? 1,
-    baseLineStyle: options.baseLineStyle ?? LineStyle.Dotted,
-    baseLineVisible: options.baseLineVisible === true,
-    priceScaleId: options.priceScaleId ?? "right",
-    lastValueVisible: options.lastValueVisible ?? false,
-    priceLineVisible: options.priceLineVisible ?? false,
-    visible: options.visible ?? true,
-    title: options.title,
-    _usePrimitive: options.usePrimitive ?? false, // Internal flag to disable rendering
-  } as any);
+  const series = chart.addCustomSeries(
+    new TrendFillSeries(),
+    {
+      _seriesType: "TrendFill", // Internal property for series type identification
+      uptrendFillColor: options.uptrendFillColor ?? "rgba(76, 175, 80, 0.3)",
+      downtrendFillColor:
+        options.downtrendFillColor ?? "rgba(244, 67, 54, 0.3)",
+      fillVisible: options.fillVisible !== false,
+      uptrendLineColor: options.uptrendLineColor ?? "#4CAF50",
+      uptrendLineWidth: options.uptrendLineWidth ?? 2,
+      uptrendLineStyle: options.uptrendLineStyle ?? LineStyle.Solid,
+      uptrendLineVisible: options.uptrendLineVisible !== false,
+      downtrendLineColor: options.downtrendLineColor ?? "#F44336",
+      downtrendLineWidth: options.downtrendLineWidth ?? 2,
+      downtrendLineStyle: options.downtrendLineStyle ?? LineStyle.Solid,
+      downtrendLineVisible: options.downtrendLineVisible !== false,
+      baseLineColor: options.baseLineColor ?? "#666666",
+      baseLineWidth: options.baseLineWidth ?? 1,
+      baseLineStyle: options.baseLineStyle ?? LineStyle.Dotted,
+      baseLineVisible: options.baseLineVisible === true,
+      priceScaleId: options.priceScaleId ?? "right",
+      lastValueVisible: options.lastValueVisible ?? false,
+      priceLineVisible: options.priceLineVisible ?? false,
+      visible: options.visible ?? true,
+      title: options.title,
+      _usePrimitive: options.usePrimitive ?? false, // Internal flag to disable rendering
+    } as any,
+    paneId,
+  );
 
   // Set data on series (for autoscaling)
   if (options.data && options.data.length > 0) {

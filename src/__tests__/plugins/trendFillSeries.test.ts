@@ -71,6 +71,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
           baseLineVisible: false,
           priceScaleId: "right",
         }),
+        0,
       );
       expect(series).toBeDefined();
     });
@@ -93,6 +94,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
       expect(mockChart.addCustomSeries).toHaveBeenCalledWith(
         expect.any(Object),
         expect.objectContaining(customOptions),
+        0,
       );
     });
 
@@ -140,6 +142,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
           _usePrimitive: true,
           lastValueVisible: false, // Hide series label when primitive handles it
         }),
+        0,
       );
       expect(mockSeries.attachPrimitive).toHaveBeenCalledTimes(1);
       expect(mockSeries.setData).toHaveBeenCalledWith(testData);
@@ -266,6 +269,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
           lastValueVisible: false,
           _usePrimitive: false,
         }),
+        0,
       );
     });
 
@@ -279,6 +283,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           // disableSeriesRendering removed - not in type
         }),
+        0,
       );
     });
 
@@ -293,6 +298,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           lastValueVisible: true,
         }),
+        0,
       );
 
       vi.clearAllMocks();
@@ -307,6 +313,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           lastValueVisible: false,
         }),
+        0,
       );
     });
   });
@@ -328,6 +335,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
           expect.objectContaining({
             uptrendLineStyle: lineStyle,
           }),
+          0,
         );
       });
     });
@@ -346,6 +354,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
           expect.objectContaining({
             downtrendLineStyle: lineStyle,
           }),
+          0,
         );
       });
     });
@@ -366,6 +375,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
           expect.objectContaining({
             baseLineStyle: lineStyle,
           }),
+          0,
         );
       });
     });
@@ -380,6 +390,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           fillVisible: true,
         }),
+        0,
       );
     });
 
@@ -393,6 +404,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           fillVisible: false,
         }),
+        0,
       );
     });
   });
@@ -406,6 +418,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           priceScaleId: "right",
         }),
+        0,
       );
     });
 
@@ -419,6 +432,7 @@ describe("TrendFillSeries (ICustomSeries)", () => {
         expect.objectContaining({
           priceScaleId: "left",
         }),
+        0,
       );
     });
   });

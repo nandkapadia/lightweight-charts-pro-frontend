@@ -433,12 +433,21 @@ class GradientRibbonSeriesRenderer<
     // Create linear gradient from first to last point
     const gradient = ctx.createLinearGradient(firstX, 0, lastX, 0);
 
-    // Add color stops for each coordinate
-    for (let i = 0; i < coordinates.length; i++) {
-      const coord = coordinates[i];
-      const position = (coord.x - firstX) / (lastX - firstX);
-      const clampedPosition = Math.max(0, Math.min(1, position));
-      gradient.addColorStop(clampedPosition, coord.fillColor);
+    // Zero span makes the color-stop offset NaN, which addColorStop rejects.
+    if (firstX === lastX) {
+      gradient.addColorStop(0, coordinates[0].fillColor);
+      gradient.addColorStop(1, coordinates[coordinates.length - 1].fillColor);
+    } else {
+      let previousStop = -1;
+      for (let i = 0; i < coordinates.length; i++) {
+        const coord = coordinates[i];
+        const position = (coord.x - firstX) / (lastX - firstX);
+        if (!Number.isFinite(position)) continue;
+        const clampedPosition = Math.max(0, Math.min(1, position));
+        if (clampedPosition === previousStop) continue;
+        gradient.addColorStop(clampedPosition, coord.fillColor);
+        previousStop = clampedPosition;
+      }
     }
 
     // Draw filled area with gradient

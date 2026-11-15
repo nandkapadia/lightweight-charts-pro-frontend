@@ -225,17 +225,22 @@ class BandSeriesRenderer<
     const options = this._options;
     const visibleRange = this._data.visibleRange;
 
-    // Transform all bars to bitmap coordinates once (performance optimization)
+    // Transform all bars to bitmap coordinates once (performance optimization).
+    // Null price coordinates are left null so draws skip them instead of
+    // spiking to y=0.
     const bars = this._data.bars.map((bar) => {
       const { upper, middle, lower } = bar.originalData;
+      const toY = (price: number): number | null => {
+        const coordinate = priceToCoordinate(price);
+        return coordinate == null
+          ? null
+          : coordinate * renderingScope.verticalPixelRatio;
+      };
       return {
         x: bar.x * renderingScope.horizontalPixelRatio,
-        upperY:
-          (priceToCoordinate(upper) ?? 0) * renderingScope.verticalPixelRatio,
-        middleY:
-          (priceToCoordinate(middle) ?? 0) * renderingScope.verticalPixelRatio,
-        lowerY:
-          (priceToCoordinate(lower) ?? 0) * renderingScope.verticalPixelRatio,
+        upperY: toY(upper),
+        middleY: toY(middle),
+        lowerY: toY(lower),
       };
     });
 

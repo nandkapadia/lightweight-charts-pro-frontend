@@ -32,8 +32,9 @@
 
 import { Singleton } from "./SingletonBase";
 
-// Production logging control
-const isDevelopment = process.env.NODE_ENV === "development";
+// Production logging control (process is absent in some browser bundles)
+const isDevelopment =
+  typeof process !== "undefined" && process.env.NODE_ENV === "development";
 
 export const perfLog = {
   log: (..._: unknown[]) => {
