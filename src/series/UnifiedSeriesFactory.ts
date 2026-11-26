@@ -593,13 +593,16 @@ export function createSeriesWithConfig(
     }
 
     // Step 5: Add markers if provided
+    let snappedUserMarkers: SeriesMarker<Time>[] = [];
+    let markersPlugin: ReturnType<typeof createSeriesMarkers<Time>> | null =
+      null;
     if (markers && Array.isArray(markers) && markers.length > 0) {
       try {
-        const snappedMarkers = applyTimestampSnapping(
+        snappedUserMarkers = applyTimestampSnapping(
           markers,
           data as SeriesDataPoint[],
         );
-        createSeriesMarkers(series, snappedMarkers);
+        markersPlugin = createSeriesMarkers(series, snappedUserMarkers);
       } catch (error) {
         logger.warn("Failed to set markers", "UnifiedSeriesFactory", error);
       }
@@ -667,9 +670,18 @@ export function createSeriesWithConfig(
           data,
         );
 
-        // Add trade markers to the series
+        // Merge user markers and trade markers sorted by timestamp
         if (visualElements.markers && visualElements.markers.length > 0) {
-          createSeriesMarkers(series, visualElements.markers);
+          const combinedMarkers = [
+            ...snappedUserMarkers,
+            ...visualElements.markers,
+          ].sort((a, b) => normalizeTime(a.time) - normalizeTime(b.time));
+
+          if (markersPlugin && typeof markersPlugin.setMarkers === "function") {
+            markersPlugin.setMarkers(combinedMarkers);
+          } else {
+            createSeriesMarkers(series, combinedMarkers);
+          }
         }
 
         // Store rectangle data for later processing by the chart component

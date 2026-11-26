@@ -72,6 +72,7 @@ import { TooltipManager } from "./TooltipManager";
  * ```
  */
 export class TooltipPlugin {
+  readonly chartId: string;
   /** Container element (chart container) for tooltip */
   private container: HTMLElement;
   /** Tooltip DOM element (lazy-created) */
@@ -89,20 +90,21 @@ export class TooltipPlugin {
    * on first show() call.
    *
    * @param {HTMLElement} container - Chart container element
-   * @param {string} _chartId - Chart identifier (unused, for future use)
+   * @param {string} chartId - Chart identifier
    *
    * @remarks
    * - Auto-registers with TooltipManager
    * - Tooltip element is not created until first use (lazy initialization)
    * - ChartCoordinateService is also lazy-initialized
    */
-  constructor(container: HTMLElement, _chartId: string) {
+  constructor(container: HTMLElement, chartId: string) {
     // Store container reference
     this.container = container;
+    this.chartId = chartId;
 
     // Auto-register with global TooltipManager
     // Manager will call show()/hide() methods
-    TooltipManager.getInstance().registerRenderer(this);
+    TooltipManager.getInstance().registerRenderer(this, chartId);
   }
 
   /**
@@ -354,7 +356,7 @@ export class TooltipPlugin {
       }
 
       // Unregister from manager
-      TooltipManager.getInstance().unregisterRenderer();
+      TooltipManager.getInstance().unregisterRenderer(this);
 
       logger.info("TooltipPlugin destroyed", "TooltipPlugin");
     } catch (error) {

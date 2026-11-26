@@ -232,14 +232,15 @@ export class TemplateEngine {
     }
 
     try {
-      // Find all placeholders in template
-      const placeholderRegex = /\$\$([a-zA-Z_][a-zA-Z0-9_]*)\$\$/g;
+      // Find all placeholders in template ($$placeholder$$ or {placeholder})
+      const placeholderRegex =
+        /(?:\$\$([a-zA-Z_][a-zA-Z0-9_]*)\$\$|\{([a-zA-Z_][a-zA-Z0-9_]*)\})/g;
       const placeholders = [...template.matchAll(placeholderRegex)];
 
       // Process each placeholder
       for (const match of placeholders) {
-        const fullPlaceholder = match[0]; // e.g., "$$value$$"
-        const placeholderKey = match[1]; // e.g., "value"
+        const fullPlaceholder = match[0]; // e.g., "$$value$$" or "{value}"
+        const placeholderKey = match[1] || match[2]; // e.g., "value"
 
         try {
           const value = this.extractPlaceholderValue(placeholderKey, context);
@@ -553,13 +554,14 @@ export class TemplateEngine {
 
     try {
       // Check for malformed placeholders
-      const placeholderRegex = /\$\$([a-zA-Z_][a-zA-Z0-9_]*)\$\$/g;
-      const invalidPlaceholderRegex = /\$\$[^$]*\$\$/g;
+      const placeholderRegex =
+        /(?:\$\$([a-zA-Z_][a-zA-Z0-9_]*)\$\$|\{([a-zA-Z_][a-zA-Z0-9_]*)\})/g;
+      const invalidPlaceholderRegex = /(?:\$\$[^$]*\$\$|\{[^}]*\})/g;
 
       const validPlaceholders = [...template.matchAll(placeholderRegex)];
-      const allDollarPairs = [...template.matchAll(invalidPlaceholderRegex)];
+      const allPairs = [...template.matchAll(invalidPlaceholderRegex)];
 
-      if (allDollarPairs.length !== validPlaceholders.length) {
+      if (allPairs.length !== validPlaceholders.length) {
         errors.push("Template contains malformed placeholders");
       }
 
@@ -567,6 +569,13 @@ export class TemplateEngine {
       const dollarCount = (template.match(/\$/g) || []).length;
       if (dollarCount % 4 !== 0) {
         errors.push("Template contains unmatched $$ pairs");
+      }
+
+      // Check for unmatched braces
+      const openBraces = (template.match(/\{/g) || []).length;
+      const closeBraces = (template.match(/\}/g) || []).length;
+      if (openBraces !== closeBraces) {
+        errors.push("Template contains unmatched braces");
       }
     } catch (error) {
       errors.push(`Template validation error: ${error}`);
@@ -582,7 +591,8 @@ export class TemplateEngine {
    * Get list of placeholders in template
    */
   public getPlaceholders(template: string): string[] {
-    const placeholderRegex = /\$\$([a-zA-Z_][a-zA-Z0-9_]*)\$\$/g;
+    const placeholderRegex =
+      /(?:\$\$([a-zA-Z_][a-zA-Z0-9_]*)\$\$|\{([a-zA-Z_][a-zA-Z0-9_]*)\})/g;
     const matches = [...template.matchAll(placeholderRegex)];
     return matches.map((match) => match[0]);
   }

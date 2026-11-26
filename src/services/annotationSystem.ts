@@ -213,8 +213,8 @@ function parseTime(time: Time): UTCTimestamp {
     "month" in time &&
     "day" in time
   ) {
-    const date = new Date(time.year, time.month - 1, time.day);
-    return Math.floor(date.getTime() / 1000) as UTCTimestamp;
+    const tsMs = Date.UTC(time.year, time.month - 1, time.day);
+    return Math.floor(tsMs / 1000) as UTCTimestamp;
   }
   // Fallback to current time if invalid
   return Math.floor(Date.now() / 1000) as UTCTimestamp;

@@ -70,6 +70,19 @@ describe("TemplateEngine", () => {
       expect(result.hasErrors).toBe(false);
     });
 
+    it("should replace curly-brace placeholders", () => {
+      const template = "Price: {close} High: {high}";
+      const context: TemplateContext = {
+        seriesData: { close: 105.5, high: 110.0 },
+      };
+
+      const result = engine.processTemplate(template, context);
+
+      expect(result.content).toBe("Price: 105.50 High: 110.00");
+      expect(result.processedPlaceholders).toEqual(["{close}", "{high}"]);
+      expect(result.hasErrors).toBe(false);
+    });
+
     it("should replace multiple placeholders", () => {
       const template = "O: $$open$$ H: $$high$$ L: $$low$$ C: $$close$$";
       const context: TemplateContext = {

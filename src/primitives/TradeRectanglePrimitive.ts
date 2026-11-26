@@ -49,6 +49,7 @@ import {
   registerTradeRectangleHover,
   unregisterTradeRectangleHover,
 } from "./tradeRectangleHover";
+import { normalizeTime } from "../utils/timeNormalization";
 
 /**
  * Trade rectangle data structure
@@ -395,21 +396,56 @@ class TradeRectangleView implements IPrimitivePaneView {
 
     try {
       const timeScale = chart.timeScale();
-      const x1 = timeScale.timeToCoordinate(data.time1);
-      const x2 = timeScale.timeToCoordinate(data.time2);
+      let x1 = timeScale.timeToCoordinate(data.time1);
+      let x2 = timeScale.timeToCoordinate(data.time2);
       const y1 = series.priceToCoordinate(data.price1);
       const y2 = series.priceToCoordinate(data.price2);
 
-      if (
-        x1 === null ||
-        x2 === null ||
-        y1 === null ||
-        y2 === null ||
-        !isFinite(x1) ||
-        !isFinite(x2) ||
-        !isFinite(y1) ||
-        !isFinite(y2)
-      ) {
+      if (y1 === null || y2 === null || !isFinite(y1) || !isFinite(y2)) {
+        return;
+      }
+
+      // If one or both x coordinates are null, check if the trade spans the visible time range
+      if (x1 === null || x2 === null) {
+        const visibleRange = timeScale.getVisibleRange?.();
+        if (visibleRange) {
+          try {
+            const visFrom = normalizeTime(visibleRange.from);
+            const visTo = normalizeTime(visibleRange.to);
+            const t1 = normalizeTime(data.time1);
+            const t2 = normalizeTime(data.time2);
+            const minT = Math.min(t1, t2);
+            const maxT = Math.max(t1, t2);
+
+            // If trade is completely outside the visible range, don't draw
+            if (maxT < visFrom || minT > visTo) {
+              return;
+            }
+
+            const width =
+              (timeScale as any).width?.() ??
+              chart.chartElement?.()?.clientWidth ??
+              1000;
+
+            if (x1 === null) {
+              x1 = (
+                t1 <= t2 ? (t1 < visFrom ? 0 : width) : t1 < visFrom ? width : 0
+              ) as any;
+            }
+            if (x2 === null) {
+              x2 = (
+                t1 <= t2 ? (t2 > visTo ? width : 0) : t2 > visTo ? 0 : width
+              ) as any;
+            }
+          } catch {
+            return;
+          }
+        } else {
+          return;
+        }
+      }
+
+      if (x1 === null || x2 === null || !isFinite(x1) || !isFinite(x2)) {
         return;
       }
 
@@ -608,8 +644,14 @@ export class TradeRectanglePrimitive
       this._data.tradeType || this._data.trade_type || "long",
     ).toLowerCase();
     const tradeType = rawType === "short" ? "short" : "long";
-    const directionalPnl =
+    const directionalChange =
       tradeType === "short" ? entryPrice - exitPrice : exitPrice - entryPrice;
+    const rawQty = this._data.quantity;
+    const quantity =
+      rawQty !== undefined && rawQty !== null && Number.isFinite(Number(rawQty))
+        ? Number(rawQty)
+        : 1;
+    const directionalPnl = directionalChange * quantity;
 
     const providedPnl = this._data.pnl;
     const pnl =
@@ -626,7 +668,7 @@ export class TradeRectanglePrimitive
       providedPercentage !== undefined && providedPercentage !== null
         ? Number(providedPercentage)
         : entryPrice !== 0
-          ? (directionalPnl / entryPrice) * 100
+          ? (directionalChange / entryPrice) * 100
           : 0;
 
     return { entryPrice, exitPrice, tradeType, pnl, pnlPercentage };
@@ -792,13 +834,52 @@ export class TradeRectanglePrimitive
 
       // Step 2: Convert trade data coordinates to screen coordinates
       const timeScale = this._chart.timeScale();
-      const x1 = timeScale.timeToCoordinate(this._data.time1);
-      const x2 = timeScale.timeToCoordinate(this._data.time2);
+      let x1 = timeScale.timeToCoordinate(this._data.time1);
+      let x2 = timeScale.timeToCoordinate(this._data.time2);
       const y1 = this._series.priceToCoordinate(this._data.price1);
       const y2 = this._series.priceToCoordinate(this._data.price2);
 
       // Step 3: Validate coordinate conversion succeeded
-      if (x1 === null || x2 === null || y1 === null || y2 === null) {
+      if (y1 === null || y2 === null || !isFinite(y1) || !isFinite(y2)) {
+        return false;
+      }
+
+      if (x1 === null || x2 === null) {
+        const visibleRange = timeScale.getVisibleRange?.();
+        if (visibleRange) {
+          try {
+            const visFrom = normalizeTime(visibleRange.from);
+            const visTo = normalizeTime(visibleRange.to);
+            const t1 = normalizeTime(this._data.time1);
+            const t2 = normalizeTime(this._data.time2);
+            const minT = Math.min(t1, t2);
+            const maxT = Math.max(t1, t2);
+            if (maxT < visFrom || minT > visTo) {
+              return false;
+            }
+            const width =
+              (timeScale as any).width?.() ??
+              this._chart.chartElement?.()?.clientWidth ??
+              1000;
+            if (x1 === null) {
+              x1 = (
+                t1 <= t2 ? (t1 < visFrom ? 0 : width) : t1 < visFrom ? width : 0
+              ) as any;
+            }
+            if (x2 === null) {
+              x2 = (
+                t1 <= t2 ? (t2 > visTo ? width : 0) : t2 > visTo ? 0 : width
+              ) as any;
+            }
+          } catch {
+            return false;
+          }
+        } else {
+          return false;
+        }
+      }
+
+      if (x1 === null || x2 === null || !isFinite(x1) || !isFinite(x2)) {
         return false;
       }
 

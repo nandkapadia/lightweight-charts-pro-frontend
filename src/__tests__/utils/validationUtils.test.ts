@@ -101,6 +101,18 @@ describe("validationUtils", () => {
       expect(result.errors![0].code).toBe("INVALID_TIME_ORDER");
     });
 
+    it("should accept trade with same entry and exit time (same-bar trade)", () => {
+      const sameBarTrade = {
+        ...validTrade,
+        entryTime: "2024-01-15T10:00:00.000Z",
+        exitTime: "2024-01-15T10:00:00.000Z",
+      };
+      const result = validateTrade(sameBarTrade);
+
+      expect(result.valid).toBe(true);
+      expect(result.errors).toBeUndefined();
+    });
+
     it("should reject trade without entry price", () => {
       const invalidTrade = { ...validTrade, entryPrice: undefined };
       const result = validateTrade(invalidTrade as any);

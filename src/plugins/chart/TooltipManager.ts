@@ -47,6 +47,9 @@ export interface TooltipRequestEvent {
   /** Source identifier (primitive ID, plugin name, etc.) */
   source: string;
 
+  /** Optional chart ID for multi-chart setups */
+  chartId?: string;
+
   /** Priority (higher = takes precedence) */
   priority: number;
 
@@ -141,8 +144,11 @@ export class TooltipManager {
   /** Currently displayed tooltip (null if hidden) */
   private currentTooltip: TooltipRequestEvent | null = null;
 
-  /** Reference to tooltip renderer plugin */
+  /** Reference to default tooltip renderer plugin */
   private renderer: TooltipPlugin | null = null;
+
+  /** Map of registered tooltip renderers keyed by chartId */
+  private renderers: Map<string, TooltipPlugin> = new Map();
 
   /** RAF ID for batched request processing (null if no RAF pending) */
   private rafId: number | null = null;
@@ -192,15 +198,17 @@ export class TooltipManager {
    * Must be called before any tooltip requests will be displayed.
    *
    * @param {TooltipPlugin} renderer - TooltipPlugin instance to handle rendering
+   * @param {string} [chartId] - Optional chart identifier
    *
    * @remarks
    * - Should be called once during chart initialization
    * - Logs registration for debugging
-   * - Replaces any previously registered renderer
    */
-  registerRenderer(renderer: TooltipPlugin): void {
+  registerRenderer(renderer: TooltipPlugin, chartId?: string): void {
+    const id = chartId || (renderer as any).chartId || "default";
+    this.renderers.set(id, renderer);
     this.renderer = renderer;
-    logger.info("TooltipRenderer registered", "TooltipManager");
+    logger.info(`TooltipRenderer registered for chart ${id}`, "TooltipManager");
   }
 
   /**
@@ -209,16 +217,53 @@ export class TooltipManager {
    * Removes the renderer reference during cleanup. Should be called
    * when the chart/component is being destroyed.
    *
+   * @param {TooltipPlugin | string} [rendererOrChartId] - Renderer or chart ID to unregister
+   *
    * @remarks
    * - Prevents memory leaks by clearing renderer reference
    * - Logs unregistration for debugging
    * - Safe to call even if no renderer is registered
    */
-  unregisterRenderer(): void {
-    if (this.renderer) {
-      logger.info("TooltipRenderer unregistered", "TooltipManager");
+  unregisterRenderer(rendererOrChartId?: TooltipPlugin | string): void {
+    if (!rendererOrChartId) {
+      this.renderers.clear();
       this.renderer = null;
+      logger.info("All TooltipRenderers unregistered", "TooltipManager");
+      return;
     }
+    if (typeof rendererOrChartId === "string") {
+      this.renderers.delete(rendererOrChartId);
+      if (
+        this.renderer &&
+        (this.renderer as any).chartId === rendererOrChartId
+      ) {
+        this.renderer = this.renderers.values().next().value || null;
+      }
+      logger.info(
+        `TooltipRenderer unregistered for chart ${rendererOrChartId}`,
+        "TooltipManager",
+      );
+    } else {
+      for (const [id, r] of this.renderers.entries()) {
+        if (r === rendererOrChartId) {
+          this.renderers.delete(id);
+        }
+      }
+      if (this.renderer === rendererOrChartId) {
+        this.renderer = this.renderers.values().next().value || null;
+      }
+      logger.info("TooltipRenderer unregistered", "TooltipManager");
+    }
+  }
+
+  /**
+   * Get renderer for a specific chart or default
+   */
+  getRenderer(chartId?: string): TooltipPlugin | null {
+    if (chartId && this.renderers.has(chartId)) {
+      return this.renderers.get(chartId)!;
+    }
+    return this.renderer || this.renderers.values().next().value || null;
   }
 
   /**
@@ -356,12 +401,13 @@ export class TooltipManager {
     // Same source + same content: only move the existing tooltip (avoids opacity flicker).
     // Content or source change: full show().
     if (highestPriority) {
+      const renderer = this.getRenderer(highestPriority.chartId);
       const sameSource = highestPriority.source === this.currentTooltip?.source;
       const sameContent =
         sameSource && highestPriority.content === this.currentTooltip?.content;
-      if (sameContent && this.renderer) {
+      if (sameContent && renderer) {
         this.currentTooltip = highestPriority;
-        this.renderer.updatePosition(highestPriority.position);
+        renderer.updatePosition(highestPriority.position);
       } else {
         this.showTooltip(highestPriority);
       }
@@ -383,8 +429,9 @@ export class TooltipManager {
    * - Updates currentTooltip before calling renderer
    */
   private showTooltip(request: TooltipRequestEvent): void {
+    const renderer = this.getRenderer(request.chartId);
     // Validate renderer is registered
-    if (!this.renderer) {
+    if (!renderer) {
       logger.warn("No tooltip renderer registered", "TooltipManager");
       return;
     }
@@ -395,7 +442,7 @@ export class TooltipManager {
     try {
       // Delegate rendering to TooltipPlugin
       // Plugin receives pre-rendered content and styling
-      this.renderer.show(
+      renderer.show(
         request.content,
         request.style,
         request.position,
@@ -428,13 +475,23 @@ export class TooltipManager {
    * - Clears currentTooltip reference
    */
   private hideCurrentTooltip(): void {
-    // Attempt to hide via renderer if available
-    if (this.renderer) {
-      try {
-        this.renderer.hide();
-      } catch (error) {
-        // Log but don't throw
-        logger.error("Failed to hide tooltip", "TooltipManager", error);
+    if (this.currentTooltip) {
+      const renderer = this.getRenderer(this.currentTooltip.chartId);
+      if (renderer) {
+        try {
+          renderer.hide();
+        } catch (error) {
+          // Log but don't throw
+          logger.error("Failed to hide tooltip", "TooltipManager", error);
+        }
+      } else {
+        for (const r of this.renderers.values()) {
+          try {
+            r.hide();
+          } catch (error) {
+            logger.error("Failed to hide tooltip", "TooltipManager", error);
+          }
+        }
       }
     }
 

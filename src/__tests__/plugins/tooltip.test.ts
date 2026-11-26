@@ -84,7 +84,7 @@ describe("TooltipPlugin - Refactored Minimal Renderer", () => {
 
       tooltipPlugin = new TooltipPlugin(container, "test-chart-2");
 
-      expect(mockRegister).toHaveBeenCalledWith(tooltipPlugin);
+      expect(mockRegister).toHaveBeenCalledWith(tooltipPlugin, "test-chart-2");
     });
   });
 
@@ -343,7 +343,10 @@ describe("TooltipPlugin - Refactored Minimal Renderer", () => {
 
       tooltipPlugin = new TooltipPlugin(container, "integration-test");
 
-      expect(mockManager.registerRenderer).toHaveBeenCalledWith(tooltipPlugin);
+      expect(mockManager.registerRenderer).toHaveBeenCalledWith(
+        tooltipPlugin,
+        "integration-test",
+      );
 
       // Simulate TooltipManager calling show
       tooltipPlugin.show(

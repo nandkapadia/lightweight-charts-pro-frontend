@@ -160,7 +160,7 @@ export function validateTrade(
         entryTimeResult.valid &&
         entryTimeResult.normalized &&
         exitTimeResult.normalized &&
-        entryTimeResult.normalized >= exitTimeResult.normalized
+        entryTimeResult.normalized > exitTimeResult.normalized
       ) {
         errors.push(
           createValidationError(

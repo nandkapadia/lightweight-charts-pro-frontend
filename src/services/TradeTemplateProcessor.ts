@@ -12,6 +12,7 @@ import {
   TemplateResult,
 } from "./TemplateEngine";
 import { TemplateContext } from "../types/ChartInterfaces";
+import { escapeHtml } from "../utils/sanitization";
 
 export interface TradeTemplateData {
   tradeType: "long" | "short";
@@ -123,14 +124,15 @@ export class TradeTemplateProcessor {
     const isProfitable =
       flexData.isProfitable ?? flexData.is_profitable ?? false;
     const pnl = flexData.pnl ?? 0;
-    const exitPrice = flexData.exitPrice ?? flexData.exit_price ?? 0;
-    const entryPrice = flexData.entryPrice ?? flexData.entry_price ?? 0;
-    const priceDifference = exitPrice - entryPrice;
-
     // Get trade type from various possible fields
     const tradeType = (flexData.tradeType || flexData.trade_type || "long")
       .toString()
       .toLowerCase();
+
+    const exitPrice = flexData.exitPrice ?? flexData.exit_price ?? 0;
+    const entryPrice = flexData.entryPrice ?? flexData.entry_price ?? 0;
+    const priceDifference =
+      tradeType === "short" ? entryPrice - exitPrice : exitPrice - entryPrice;
 
     // Add standard derived fields
     context.trade_type = tradeType.toUpperCase();
@@ -157,7 +159,7 @@ export class TradeTemplateProcessor {
     context.notes_block =
       flexData.notes_block ??
       (notesText
-        ? `<div style="margin-top: 2px; font-size: 9px; color: #888;">${notesText}</div>`
+        ? `<div style="margin-top: 2px; font-size: 9px; color: #888;">${escapeHtml(notesText)}</div>`
         : "");
 
     // Add ID fields with fallbacks

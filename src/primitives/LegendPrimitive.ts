@@ -250,11 +250,6 @@ export class LegendPrimitive extends BasePanePrimitive<LegendPrimitiveConfig> {
         baseStyles.color = config.color;
       }
 
-      // Apply text shadow if specified
-      if (config.textShadow) {
-        baseStyles.boxShadow = config.textShadow; // Note: textShadow will be handled by PrimitiveStylingUtils
-      }
-
       // Apply standardized styling
       PrimitiveStylingUtils.applyTypography(element, typography);
       PrimitiveStylingUtils.applyBorder(element, borderStyles);
@@ -312,10 +307,18 @@ export class LegendPrimitive extends BasePanePrimitive<LegendPrimitiveConfig> {
         return `rgba(${values}, ${opacity})`;
       });
     } else if (color.startsWith("#")) {
+      let hex = color.slice(1);
+      if (hex.length === 3 || hex.length === 4) {
+        hex = hex
+          .slice(0, 3)
+          .split("")
+          .map((c) => c + c)
+          .join("");
+      }
       // Convert hex to rgba
-      const r = parseInt(color.slice(1, 3), 16);
-      const g = parseInt(color.slice(3, 5), 16);
-      const b = parseInt(color.slice(5, 7), 16);
+      const r = parseInt(hex.slice(0, 2), 16);
+      const g = parseInt(hex.slice(2, 4), 16);
+      const b = parseInt(hex.slice(4, 6), 16);
       return `rgba(${r}, ${g}, ${b}, ${opacity})`;
     }
 
@@ -346,16 +349,7 @@ export class LegendPrimitive extends BasePanePrimitive<LegendPrimitiveConfig> {
    * Setup custom event subscriptions for legend updates
    */
   protected setupCustomEventSubscriptions(): void {
-    if (!this.eventManager) return;
-
-    // Subscribe to crosshair moves for real-time value updates
-    const crosshairSub = this.eventManager.subscribe(
-      "crosshairMove",
-      (event) => {
-        this.updateLegendFromCrosshair(event);
-      },
-    );
-    this.eventSubscriptions.push(crosshairSub);
+    // Legend crosshair updates are handled by the owning chart coordinator
   }
 
   /**

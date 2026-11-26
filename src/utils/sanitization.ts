@@ -374,10 +374,16 @@ export function sanitizeHtml(html: string): string {
   // Remove unsafe nodes (reverse order to avoid parent/child issues)
   // When removing a parent, don't need to remove its children
   for (const node of nodesToRemove.reverse()) {
-    // Replace the unsafe element with a text node containing its text content
-    // This preserves the text while removing the dangerous HTML structure
-    const textNode = document.createTextNode(node.textContent || "");
-    node.parentNode?.replaceChild(textNode, node);
+    const tagName = (node.nodeName || "").toUpperCase();
+    if (tagName === "SCRIPT" || tagName === "STYLE") {
+      // Remove script/style blocks outright instead of exposing raw code/CSS as text
+      node.parentNode?.removeChild(node);
+    } else {
+      // Replace the unsafe element with a text node containing its text content
+      // This preserves the text while removing the dangerous HTML structure
+      const textNode = document.createTextNode(node.textContent || "");
+      node.parentNode?.replaceChild(textNode, node);
+    }
   }
 
   // Return the sanitized HTML from the body
@@ -435,13 +441,16 @@ export function sanitizeStyle(style: string): string {
   }
 
   let sanitized = style;
+  let prev: string;
 
-  // Remove each dangerous pattern using regex replacement
+  // Repeat until fixed point so stripping a token cannot assemble a new match
   // Patterns are matched case-insensitively (gi flag)
-  for (const pattern of DANGEROUS_STYLE_PATTERNS) {
-    // Replace dangerous patterns with empty string (removes them)
-    sanitized = sanitized.replace(pattern, "");
-  }
+  do {
+    prev = sanitized;
+    for (const pattern of DANGEROUS_STYLE_PATTERNS) {
+      sanitized = sanitized.replace(pattern, "");
+    }
+  } while (sanitized !== prev);
 
   return sanitized;
 }

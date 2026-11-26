@@ -305,8 +305,9 @@ export class EventEmitter {
 
     // Check if there are any listeners
     if (listeners && listeners.length > 0) {
-      // Execute each listener in order
-      listeners.forEach((listener) => {
+      // Iterate over a shallow copy so listeners unsubscribing via once()/off()
+      // during emit cannot skip subsequent listeners
+      listeners.slice().forEach((listener) => {
         try {
           // Call the listener with all the provided arguments
           listener(...args);
