@@ -432,6 +432,27 @@ export function validateMarker(
     );
   }
 
+  // atPrice* markers require a finite price for Lightweight Charts
+  const pricePositions = new Set([
+    "atPriceTop",
+    "atPriceBottom",
+    "atPriceMiddle",
+  ]);
+  if (marker.position && pricePositions.has(marker.position)) {
+    const price = (marker as { price?: unknown }).price;
+    if (typeof price !== "number" || !Number.isFinite(price) || price === 0) {
+      errors.push(
+        createValidationError(
+          "Price markers require a finite non-zero price",
+          "price",
+          price,
+          ValidationSeverity.ERROR,
+          "MISSING_PRICE",
+        ),
+      );
+    }
+  }
+
   // Validate shape
   const validShapes = ["circle", "square", "arrowUp", "arrowDown"];
   if (marker.shape && !validShapes.includes(marker.shape)) {

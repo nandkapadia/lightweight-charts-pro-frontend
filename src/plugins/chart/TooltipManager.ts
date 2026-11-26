@@ -436,6 +436,17 @@ export class TooltipManager {
       return;
     }
 
+    // Hide other charts' tooltips when priority switches charts
+    for (const other of this.renderers.values()) {
+      if (other !== renderer) {
+        try {
+          other.hide();
+        } catch (error) {
+          logger.error("Failed to hide tooltip", "TooltipManager", error);
+        }
+      }
+    }
+
     // Update current tooltip tracking
     this.currentTooltip = request;
 
@@ -482,6 +493,12 @@ export class TooltipManager {
           renderer.hide();
         } catch (error) {
           // Log but don't throw
+          logger.error("Failed to hide tooltip", "TooltipManager", error);
+        }
+      } else if (this.renderer) {
+        try {
+          this.renderer.hide();
+        } catch (error) {
           logger.error("Failed to hide tooltip", "TooltipManager", error);
         }
       } else {

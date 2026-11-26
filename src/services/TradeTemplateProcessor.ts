@@ -155,11 +155,12 @@ export class TradeTemplateProcessor {
       flexData.notes === undefined || flexData.notes === null
         ? ""
         : String(flexData.notes);
-    context.notes = notesText;
+    // Escape raw notes so $$notes$$ is safe even without outer sanitizeHtml
+    context.notes = escapeHtml(notesText);
     context.notes_block =
       flexData.notes_block ??
       (notesText
-        ? `<div style="margin-top: 2px; font-size: 9px; color: #888;">${escapeHtml(notesText)}</div>`
+        ? `<div style="margin-top: 2px; font-size: 9px; color: #888;">${context.notes}</div>`
         : "");
 
     // Add ID fields with fallbacks

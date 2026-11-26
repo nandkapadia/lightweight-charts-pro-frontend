@@ -52,6 +52,34 @@ import {
 import { normalizeTime } from "../utils/timeNormalization";
 
 /**
+ * Map a trade time to an X pixel when timeToCoordinate returns null.
+ * Times outside the visible range clamp to the edges; times inside
+ * interpolate across the pane width so partially visible trades stay aligned.
+ */
+function clipTimeToX(
+  time: number,
+  x: number | null,
+  visFrom: number,
+  visTo: number,
+  width: number,
+): number {
+  if (x !== null && isFinite(x)) {
+    return x;
+  }
+  if (time < visFrom) {
+    return 0;
+  }
+  if (time > visTo) {
+    return width;
+  }
+  const span = visTo - visFrom;
+  if (span <= 0) {
+    return 0;
+  }
+  return ((time - visFrom) / span) * width;
+}
+
+/**
  * Trade rectangle data structure
  *
  * Represents a single trade visualization as a rectangular overlay on the chart.
@@ -427,16 +455,8 @@ class TradeRectangleView implements IPrimitivePaneView {
               chart.chartElement?.()?.clientWidth ??
               1000;
 
-            if (x1 === null) {
-              x1 = (
-                t1 <= t2 ? (t1 < visFrom ? 0 : width) : t1 < visFrom ? width : 0
-              ) as any;
-            }
-            if (x2 === null) {
-              x2 = (
-                t1 <= t2 ? (t2 > visTo ? width : 0) : t2 > visTo ? 0 : width
-              ) as any;
-            }
+            x1 = clipTimeToX(t1, x1, visFrom, visTo, width) as any;
+            x2 = clipTimeToX(t2, x2, visFrom, visTo, width) as any;
           } catch {
             return;
           }
@@ -548,6 +568,7 @@ export class TradeRectanglePrimitive
   private _data: TradeRectangleData;
   /** Reference to chart API (set when primitive is attached) */
   private _chart: IChartApi | null = null;
+  private _chartId: string = "default";
   /** Reference to series API (set when primitive is attached) */
   private _series: ISeriesApi<any> | null = null;
   /** View instance handling coordinate conversion */
@@ -861,16 +882,8 @@ export class TradeRectanglePrimitive
               (timeScale as any).width?.() ??
               this._chart.chartElement?.()?.clientWidth ??
               1000;
-            if (x1 === null) {
-              x1 = (
-                t1 <= t2 ? (t1 < visFrom ? 0 : width) : t1 < visFrom ? width : 0
-              ) as any;
-            }
-            if (x2 === null) {
-              x2 = (
-                t1 <= t2 ? (t2 > visTo ? width : 0) : t2 > visTo ? 0 : width
-              ) as any;
-            }
+            x1 = clipTimeToX(t1, x1, visFrom, visTo, width) as any;
+            x2 = clipTimeToX(t2, x2, visFrom, visTo, width) as any;
           } catch {
             return false;
           }
@@ -927,6 +940,7 @@ export class TradeRectanglePrimitive
     try {
       TooltipManager.getInstance().requestTooltip({
         source: this._primitiveId,
+        chartId: this._chartId,
         priority: this._tooltipOptions.priority || 10,
         content: this.createTooltipContent(),
         style: this.createTooltipStyle(),
@@ -988,6 +1002,7 @@ export class TradeRectanglePrimitive
     // This ensures all coordinate conversions use the same service
     const coordinateService = ChartCoordinateService.getInstance();
     const chartId = chart.chartElement()?.id || "default";
+    this._chartId = chartId;
     coordinateService.registerChart(chartId, chart);
 
     // Step 3: Subscribe to chart events for automatic coordinate updates
