@@ -353,9 +353,10 @@ export class LegendPrimitive extends BasePanePrimitive<LegendPrimitiveConfig> {
   }
 
   /**
-   * Handle crosshair move for legend value updates
+   * Own the crosshair path so BasePanePrimitive does not also update the
+   * template (that would process+render twice per move).
    */
-  protected onCrosshairMove(event: {
+  protected handleCrosshairMove(event: {
     time: any;
     point: { x: number; y: number } | null;
     seriesData: Map<any, any>;
